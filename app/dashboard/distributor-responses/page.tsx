@@ -11,7 +11,9 @@ interface DistributorResponse {
 	name: string;
 	email: string;
 	phone: string;
-	company: string;
+	capital: string;
+	city: string;
+	state: string;
 	address: string;
 	message: string;
 	createdAt: any;

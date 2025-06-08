@@ -33,7 +33,9 @@ interface DistributorResponse {
 	name: string;
 	email: string;
 	phone: string;
-	company: string;
+	capital: string;
+	city: string;
+	state: string;
 	address: string;
 	message: string;
 	createdAt: any;
@@ -81,7 +83,9 @@ export function DistributorResponsesTable({
 				response.name?.toLowerCase().includes(searchLower) ||
 				response.email?.toLowerCase().includes(searchLower) ||
 				response.phone?.toLowerCase().includes(searchLower) ||
-				response.company?.toLowerCase().includes(searchLower) ||
+				response.city?.toLowerCase().includes(searchLower) ||
+				response.state?.toLowerCase().includes(searchLower) ||
+				response.capital?.toLowerCase().includes(searchLower) ||
 				response.address?.toLowerCase().includes(searchLower) ||
 				response.message?.toLowerCase().includes(searchLower)
 			);
@@ -92,8 +96,8 @@ export function DistributorResponsesTable({
 
 			if (sortBy === "name") {
 				comparison = (a.name || "").localeCompare(b.name || "");
-			} else if (sortBy === "company") {
-				comparison = (a.company || "").localeCompare(b.company || "");
+			} else if (sortBy === "city") {
+				comparison = (a.city || "").localeCompare(b.city || "");
 			} else if (sortBy === "createdAt") {
 				const aTime = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
 				const bTime = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
@@ -143,7 +147,7 @@ export function DistributorResponsesTable({
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value='name'>Name</SelectItem>
-							<SelectItem value='company'>Company</SelectItem>
+							<SelectItem value='city'>City</SelectItem>
 							<SelectItem value='createdAt'>Date</SelectItem>
 						</SelectContent>
 					</Select>
@@ -166,7 +170,8 @@ export function DistributorResponsesTable({
 							<TableRow>
 								<TableHead>Name</TableHead>
 								<TableHead>Contact</TableHead>
-								<TableHead>Company</TableHead>
+								<TableHead>City</TableHead>
+								<TableHead>State</TableHead>
 								<TableHead className='hidden md:table-cell'>Address</TableHead>
 								<TableHead className='text-right'>Actions</TableHead>
 							</TableRow>
@@ -183,7 +188,8 @@ export function DistributorResponsesTable({
 											</span>
 										</div>
 									</TableCell>
-									<TableCell>{response.company}</TableCell>
+									<TableCell>{response.city}</TableCell>
+									<TableCell>{response.state}</TableCell>
 									<TableCell className='hidden md:table-cell max-w-[200px] truncate'>
 										{response.address}
 									</TableCell>
@@ -225,8 +231,16 @@ export function DistributorResponsesTable({
 									<p>{selectedResponse.phone}</p>
 								</div>
 								<div>
-									<h3 className='font-medium'>Company</h3>
-									<p>{selectedResponse.company}</p>
+									<h3 className='font-medium'>City</h3>
+									<p>{selectedResponse.city}</p>
+								</div>
+								<div>
+									<h3 className='font-medium'>State</h3>
+									<p>{selectedResponse.state}</p>
+								</div>
+								<div>
+									<h3 className='font-medium'>Capital</h3>
+									<p>{selectedResponse.capital}</p>
 								</div>
 								<div>
 									<h3 className='font-medium'>Date</h3>
