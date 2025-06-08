@@ -27,7 +27,7 @@ export default function DistributorResponsesPage() {
 		const fetchResponses = async () => {
 			try {
 				const responsesQuery = query(
-					collection(db, "distributorResponse"),
+					collection(db, "DistributorResponse"),
 					orderBy("createdAt", "desc")
 				);
 				const snapshot = await getDocs(responsesQuery);
