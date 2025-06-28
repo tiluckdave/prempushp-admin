@@ -11,7 +11,6 @@ import { HeroImageSection } from "@/components/dashboard/hero-image-section";
 export default function DashboardPage() {
 	const [stats, setStats] = useState({
 		products: 0,
-		enquiries: 0,
 		distributorResponses: 0,
 		contactResponses: 0,
 	});
@@ -20,7 +19,6 @@ export default function DashboardPage() {
 		const fetchStats = async () => {
 			try {
 				const productsSnapshot = await getDocs(collection(db, "products"));
-				const enquiriesSnapshot = await getDocs(collection(db, "enquiries"));
 				const distributorSnapshot = await getDocs(
 					collection(db, "DistributorResponse")
 				);
@@ -30,7 +28,6 @@ export default function DashboardPage() {
 
 				setStats({
 					products: productsSnapshot.size,
-					enquiries: enquiriesSnapshot.size,
 					distributorResponses: distributorSnapshot.size,
 					contactResponses: contactSnapshot.size,
 				});

@@ -12,6 +12,7 @@ import {
 	Users,
 	Mail,
 	LogOut,
+	BarChart2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
@@ -39,6 +40,11 @@ export function DashboardSidebar() {
 			title: "Dashboard",
 			href: "/dashboard",
 			icon: LayoutDashboard,
+		},
+		{
+			title: "Analytics",
+			href: "/dashboard/analytics",
+			icon: BarChart2,
 		},
 		{
 			title: "Media",
