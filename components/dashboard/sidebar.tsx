@@ -9,7 +9,6 @@ import {
 	LayoutDashboard,
 	ImageIcon,
 	Package,
-	MessageSquare,
 	Users,
 	Mail,
 	LogOut,
@@ -50,11 +49,6 @@ export function DashboardSidebar() {
 			title: "Products",
 			href: "/dashboard/products",
 			icon: Package,
-		},
-		{
-			title: "Enquiries",
-			href: "/dashboard/enquiries",
-			icon: MessageSquare,
 		},
 		{
 			title: "Distributor Responses",

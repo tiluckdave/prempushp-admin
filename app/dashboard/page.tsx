@@ -22,7 +22,7 @@ export default function DashboardPage() {
 				const productsSnapshot = await getDocs(collection(db, "products"));
 				const enquiriesSnapshot = await getDocs(collection(db, "enquiries"));
 				const distributorSnapshot = await getDocs(
-					collection(db, "distributorResponses")
+					collection(db, "DistributorResponse")
 				);
 				const contactSnapshot = await getDocs(
 					collection(db, "contactResponses")

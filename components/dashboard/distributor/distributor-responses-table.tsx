@@ -27,19 +27,7 @@ import {
 	DialogFooter,
 	DialogClose,
 } from "@/components/ui/dialog";
-
-interface DistributorResponse {
-	id: string;
-	name: string;
-	email: string;
-	phone: string;
-	capital: string;
-	city: string;
-	state: string;
-	address: string;
-	message: string;
-	createdAt: any;
-}
+import { DistributorResponse } from "@/types/distributor";
 
 interface DistributorResponsesTableProps {
 	responses: DistributorResponse[];
@@ -81,6 +69,7 @@ export function DistributorResponsesTable({
 			const searchLower = searchTerm.toLowerCase();
 			return (
 				response.name?.toLowerCase().includes(searchLower) ||
+				response.firmName?.toLowerCase().includes(searchLower) ||
 				response.email?.toLowerCase().includes(searchLower) ||
 				response.phone?.toLowerCase().includes(searchLower) ||
 				response.city?.toLowerCase().includes(searchLower) ||
@@ -96,6 +85,8 @@ export function DistributorResponsesTable({
 
 			if (sortBy === "name") {
 				comparison = (a.name || "").localeCompare(b.name || "");
+			} else if (sortBy === "firmName") {
+				comparison = (a.firmName || "").localeCompare(b.firmName || "");
 			} else if (sortBy === "city") {
 				comparison = (a.city || "").localeCompare(b.city || "");
 			} else if (sortBy === "createdAt") {
@@ -147,6 +138,7 @@ export function DistributorResponsesTable({
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value='name'>Name</SelectItem>
+							<SelectItem value='firmName'>Firm Name</SelectItem>
 							<SelectItem value='city'>City</SelectItem>
 							<SelectItem value='createdAt'>Date</SelectItem>
 						</SelectContent>
@@ -169,6 +161,7 @@ export function DistributorResponsesTable({
 						<TableHeader>
 							<TableRow>
 								<TableHead>Name</TableHead>
+								<TableHead>Firm Name</TableHead>
 								<TableHead>Contact</TableHead>
 								<TableHead>City</TableHead>
 								<TableHead>State</TableHead>
@@ -180,6 +173,9 @@ export function DistributorResponsesTable({
 							{displayResponses.map((response) => (
 								<TableRow key={response.id}>
 									<TableCell className='font-medium'>{response.name}</TableCell>
+									<TableCell className='font-medium'>
+										{response.firmName}
+									</TableCell>
 									<TableCell>
 										<div className='flex flex-col'>
 											<span>{response.email}</span>
@@ -221,6 +217,10 @@ export function DistributorResponsesTable({
 								<div>
 									<h3 className='font-medium'>Name</h3>
 									<p>{selectedResponse.name}</p>
+								</div>
+								<div>
+									<h3 className='font-medium'>Firm Name</h3>
+									<p>{selectedResponse.firmName}</p>
 								</div>
 								<div>
 									<h3 className='font-medium'>Email</h3>

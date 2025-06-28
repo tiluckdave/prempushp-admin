@@ -5,19 +5,7 @@ import { DashboardHeader } from "@/components/dashboard/header";
 import { DistributorResponsesTable } from "@/components/dashboard/distributor/distributor-responses-table";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, query, orderBy } from "firebase/firestore";
-
-interface DistributorResponse {
-	id: string;
-	name: string;
-	email: string;
-	phone: string;
-	capital: string;
-	city: string;
-	state: string;
-	address: string;
-	message: string;
-	createdAt: any;
-}
+import { DistributorResponse } from "@/types/distributor";
 
 export default function DistributorResponsesPage() {
 	const [responses, setResponses] = useState<DistributorResponse[]>([]);
