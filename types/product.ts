@@ -27,20 +27,19 @@ export interface Category {
 export interface Product {
 	id: string;
 	name: string;
-	category: {
-		id: string;
-		name: string;
-	};
+	category: Category;
 	shortDescription: string;
-	longDescription?: string;
-	sizes?: ProductSize[];
-	ingredients?: string[];
-	nutritionInfo?: ProductNutritionInfo;
-	storageInstructions?: string;
-	dietaryPreferences?: string[];
+	longDescription: string;
+	sizes: ProductSize[];
+	ingredients: string[];
+	nutritionInfo: ProductNutritionInfo;
+	storageInstructions: string;
+	dietaryPreferences: string[];
 	featured: boolean;
-	images?: ProductImage[];
-	coverImage?: ProductImage | null;
+	published: boolean;
+	isNew: boolean;
+	images: ProductImage[];
+	coverImage: ProductImage | null;
 	createdAt: any;
 	updatedAt: any;
 }

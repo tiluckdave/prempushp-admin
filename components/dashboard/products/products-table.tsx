@@ -11,10 +11,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
-	Pencil,
 	Trash2,
-	Check,
-	X,
 	Package,
 	ArrowDown,
 	ArrowUp,
@@ -29,7 +26,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useToast } from "@/components/ui/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase";
 import {
 	doc,
@@ -38,9 +35,12 @@ import {
 	getDocs,
 	query,
 	orderBy,
+	updateDoc,
 } from "firebase/firestore";
 import type { Product } from "@/types/product";
 import Image from "next/image";
+import { Switch } from "@/components/ui/switch";
+import { Edit } from "lucide-react";
 
 interface ProductsTableProps {
 	products: Product[];
@@ -64,6 +64,7 @@ export function ProductsTable({
 	const [deleteProductId, setDeleteProductId] = useState<string | null>(null);
 	const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
+	const [isUpdating, setIsUpdating] = useState(false);
 	const { toast } = useToast();
 
 	const handleDeleteClick = (productId: string) => {
@@ -111,6 +112,113 @@ export function ProductsTable({
 		}
 	};
 
+	const handlePublishToggle = async (product: Product) => {
+		setIsUpdating(true);
+		try {
+			const productRef = doc(db, "products", product.id);
+			await updateDoc(productRef, {
+				published: !product.published,
+				updatedAt: new Date(),
+			});
+
+			// Update local state
+			const updatedProducts = products.map((p) =>
+				p.id === product.id
+					? { ...p, published: !p.published, updatedAt: new Date() }
+					: p
+			);
+			onProductUpdate(updatedProducts);
+
+			toast({
+				title: "Success",
+				description: `${product.name} has been ${
+					product.published ? "unpublished" : "published"
+				} successfully`,
+			});
+		} catch (error) {
+			console.error("Error updating product:", error);
+			toast({
+				title: "Error",
+				description: `Failed to ${
+					product.published ? "unpublish" : "publish"
+				} "${product.name}"`,
+				variant: "destructive",
+			});
+		} finally {
+			setIsUpdating(false);
+		}
+	};
+
+	const handleFeaturedToggle = async (product: Product) => {
+		setIsUpdating(true);
+		try {
+			const productRef = doc(db, "products", product.id);
+			await updateDoc(productRef, {
+				featured: !product.featured,
+				updatedAt: new Date(),
+			});
+
+			// Update local state
+			const updatedProducts = products.map((p) =>
+				p.id === product.id
+					? { ...p, featured: !p.featured, updatedAt: new Date() }
+					: p
+			);
+			onProductUpdate(updatedProducts);
+
+			toast({
+				title: "Success",
+				description: `${product.name} has been ${
+					product.featured ? "removed from" : "marked as"
+				} featured`,
+			});
+		} catch (error) {
+			console.error("Error updating product:", error);
+			toast({
+				title: "Error",
+				description: `Failed to update featured status for "${product.name}"`,
+				variant: "destructive",
+			});
+		} finally {
+			setIsUpdating(false);
+		}
+	};
+
+	const handleNewToggle = async (product: Product) => {
+		setIsUpdating(true);
+		try {
+			const productRef = doc(db, "products", product.id);
+			await updateDoc(productRef, {
+				isNew: !product.isNew,
+				updatedAt: new Date(),
+			});
+
+			// Update local state
+			const updatedProducts = products.map((p) =>
+				p.id === product.id
+					? { ...p, isNew: !p.isNew, updatedAt: new Date() }
+					: p
+			);
+			onProductUpdate(updatedProducts);
+
+			toast({
+				title: "Success",
+				description: `${product.name} has been ${
+					product.isNew ? "removed from" : "marked as"
+				} new products`,
+			});
+		} catch (error) {
+			console.error("Error updating product:", error);
+			toast({
+				title: "Error",
+				description: `Failed to update new status for "${product.name}"`,
+				variant: "destructive",
+			});
+		} finally {
+			setIsUpdating(false);
+		}
+	};
+
 	const SortIcon = ({ field }: { field: string }) => {
 		if (sortField !== field) return null;
 		return sortDirection === "asc" ? (
@@ -127,48 +235,42 @@ export function ProductsTable({
 					<TableHeader>
 						<TableRow>
 							<TableHead
-								className='cursor-pointer hover:bg-muted/50'
-								onClick={() => onSort("name")}
+								className='cursor-pointer w-[25%]'
+								onClick={() => onSort?.("name")}
 							>
-								Name <SortIcon field='name' />
+								Name{" "}
+								{sortField === "name" && (sortDirection === "asc" ? "↑" : "↓")}
 							</TableHead>
-							<TableHead
-								className='cursor-pointer hover:bg-muted/50'
-								onClick={() => onSort("category")}
-							>
-								Category <SortIcon field='category' />
-							</TableHead>
-							<TableHead>Description</TableHead>
-							<TableHead
-								className='cursor-pointer hover:bg-muted/50'
-								onClick={() => onSort("featured")}
-							>
-								Featured <SortIcon field='featured' />
-							</TableHead>
+							<TableHead className='w-[12.5%]'>Category</TableHead>
+							<TableHead className='w-[37.5%]'>Description</TableHead>
+							<TableHead className='w-[100px] text-right'>New</TableHead>
+							<TableHead className='w-[100px] text-right'>Featured</TableHead>
+							<TableHead className='w-[100px] text-right'>Published</TableHead>
 							<TableHead className='w-[100px] text-right'>Actions</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
 						{loading ? (
 							<TableRow>
-								<TableCell colSpan={5} className='h-24 text-center'>
-									<div className='flex justify-center'>
-										<div className='h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent'></div>
-									</div>
+								<TableCell
+									colSpan={7}
+									className='text-center text-muted-foreground'
+								>
+									Loading...
 								</TableCell>
 							</TableRow>
 						) : products.length === 0 ? (
 							<TableRow>
-								<TableCell colSpan={5} className='h-24 text-center'>
-									No products found
+								<TableCell
+									colSpan={7}
+									className='text-center text-muted-foreground'
+								>
+									No products found.
 								</TableCell>
 							</TableRow>
 						) : (
 							products.map((product) => (
-								<TableRow
-									key={product.id}
-									className='hover:bg-muted/30 transition-colors'
-								>
+								<TableRow key={product.id}>
 									<TableCell className='font-medium'>
 										<div className='flex items-center gap-3'>
 											{product.coverImage ? (
@@ -191,25 +293,39 @@ export function ProductsTable({
 										</div>
 									</TableCell>
 									<TableCell>
-										<span className='inline-flex items-center rounded-full bg-muted px-2 py-1 text-xs'>
-											{product.category?.name || "Uncategorized"}
+										<span className='inline-flex items-center rounded-full bg-muted px-2 py-1 text-xs font-medium'>
+											{product.category.name}
 										</span>
 									</TableCell>
-									<TableCell className='max-w-xs truncate'>
+									<TableCell className='max-w-[300px] truncate'>
 										{product.shortDescription}
 									</TableCell>
-									<TableCell>
-										{product.featured ? (
-											<span className='inline-flex items-center rounded-full bg-green-100 text-green-700 px-2 py-1 text-xs'>
-												<Check className='h-3 w-3 mr-1' />
-												Featured
-											</span>
-										) : (
-											<span className='inline-flex items-center rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground'>
-												<X className='h-3 w-3 mr-1' />
-												Not Featured
-											</span>
-										)}
+									<TableCell className='text-right'>
+										<div className='flex justify-end'>
+											<Switch
+												checked={product.isNew}
+												onCheckedChange={() => handleNewToggle(product)}
+												disabled={isUpdating}
+											/>
+										</div>
+									</TableCell>
+									<TableCell className='text-right'>
+										<div className='flex justify-end'>
+											<Switch
+												checked={product.featured}
+												onCheckedChange={() => handleFeaturedToggle(product)}
+												disabled={isUpdating}
+											/>
+										</div>
+									</TableCell>
+									<TableCell className='text-right'>
+										<div className='flex justify-end'>
+											<Switch
+												checked={product.published}
+												onCheckedChange={() => handlePublishToggle(product)}
+												disabled={isUpdating}
+											/>
+										</div>
 									</TableCell>
 									<TableCell className='text-right'>
 										<div className='flex justify-end gap-2'>
@@ -218,7 +334,7 @@ export function ProductsTable({
 												size='icon'
 												onClick={() => onEdit(product)}
 											>
-												<Pencil className='h-4 w-4' />
+												<Edit className='h-4 w-4' />
 												<span className='sr-only'>Edit</span>
 											</Button>
 											<Button

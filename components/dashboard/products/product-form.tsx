@@ -47,6 +47,7 @@ import {
 import type { Product, ProductSize, Category } from "@/types/product";
 import type { MediaItem } from "@/types/media";
 import Image from "next/image";
+import { SortableImageGallery } from "./sortable-image-gallery";
 
 interface ProductFormProps {
 	product: Product | null;
@@ -79,6 +80,8 @@ export function ProductForm({
 		storageInstructions: "",
 		dietaryPreferences: [],
 		featured: false,
+		published: false,
+		isNew: false,
 		images: [],
 		coverImage: null,
 	});
@@ -122,16 +125,15 @@ export function ProductForm({
 	}, [product]);
 
 	useEffect(() => {
-		// Filter media to only show images with approximately 4:3 aspect ratio for cover images and product images
-		if (media.length > 0) {
-			const aspectRatioImages = media.filter((item) => {
-				if (!item.width || !item.height) return false;
-				const ratio = item.width / item.height;
-				// Allow some flexibility in the ratio (1.3 to 1.4 is approximately 4:3)
-				return ratio >= 1.3 && ratio <= 1.4;
+		// Filter media to only show images with approximately 3:4 aspect ratio for cover images and product images
+		if (media) {
+			const filtered = media.filter((item) => {
+				const aspectRatio = item.width / item.height;
+				return Math.abs(aspectRatio - 3/4) < 0.1; // Allow some tolerance for rounding
 			});
-			setFilteredCoverImages(aspectRatioImages);
-			setFilteredProductImages(aspectRatioImages);
+
+			setFilteredCoverImages(filtered);
+			setFilteredProductImages(filtered);
 		}
 	}, [media]);
 
@@ -178,8 +180,8 @@ export function ProductForm({
 		const { name, value } = e.target;
 		setFormData((prev) => ({ ...prev, [name]: value }));
 
-		// Clear validation error when field is filled
-		if (validationErrors[name as keyof typeof validationErrors]) {
+		// Clear validation error when user types
+		if (name in validationErrors) {
 			setValidationErrors((prev) => ({ ...prev, [name]: undefined }));
 		}
 	};
@@ -193,10 +195,6 @@ export function ProductForm({
 				[name]: value,
 			},
 		}));
-	};
-
-	const handleCheckboxChange = (checked: boolean) => {
-		setFormData((prev) => ({ ...prev, featured: checked }));
 	};
 
 	const handleAddSize = () => {
@@ -434,107 +432,83 @@ export function ProductForm({
 						<TabsTrigger value='images'>Images</TabsTrigger>
 					</TabsList>
 
-					<TabsContent value='basic' className='space-y-4'>
-						<div className='grid grid-cols-2 gap-4'>
-							<div className='space-y-2'>
-								<Label htmlFor='name' className='flex items-center'>
-									Product Name <span className='text-red-500 ml-1'>*</span>
-								</Label>
+					<TabsContent value='basic' className='space-y-6'>
+						<div className='grid gap-4'>
+							<div className='grid gap-2'>
+								<Label htmlFor='name'>Name</Label>
 								<Input
 									id='name'
 									name='name'
 									value={formData.name}
 									onChange={handleInputChange}
 									placeholder='Enter product name'
-									required
-									className={validationErrors.name ? "border-red-500" : ""}
 								/>
 								{validationErrors.name && (
-									<p className='text-sm text-red-500'>
+									<p className='text-sm text-destructive'>
 										{validationErrors.name}
 									</p>
 								)}
 							</div>
 
-							<div className='space-y-2'>
-								<Label htmlFor='category' className='flex items-center'>
-									Category <span className='text-red-500 ml-1'>*</span>
-								</Label>
+							<div className='grid gap-2'>
+								<Label htmlFor='category'>Category</Label>
 								<Select
-									value={formData.category?.id}
+									value={formData.category?.id || ""}
 									onValueChange={handleCategoryChange}
 								>
-									<SelectTrigger
-										className={
-											validationErrors.category ? "border-red-500" : ""
-										}
-									>
+									<SelectTrigger>
 										<SelectValue placeholder='Select category' />
 									</SelectTrigger>
 									<SelectContent>
-										{categories.length === 0 ? (
-											<SelectItem value='no-categories'>
-												No categories available
+										{categories.map((category) => (
+											<SelectItem
+												key={category.id}
+												value={category.id}
+											>
+												{category.name}
 											</SelectItem>
-										) : (
-											categories.map((category) => (
-												<SelectItem key={category.id} value={category.id}>
-													{category.name}
-												</SelectItem>
-											))
-										)}
+										))}
 									</SelectContent>
 								</Select>
 								{validationErrors.category && (
-									<p className='text-sm text-red-500'>
+									<p className='text-sm text-destructive'>
 										{validationErrors.category}
 									</p>
 								)}
 							</div>
-						</div>
 
-						<div className='space-y-2'>
-							<Label htmlFor='shortDescription' className='flex items-center'>
-								Short Description <span className='text-red-500 ml-1'>*</span>
-							</Label>
-							<Textarea
-								id='shortDescription'
-								name='shortDescription'
-								value={formData.shortDescription}
-								onChange={handleInputChange}
-								placeholder='Enter a brief description'
-								rows={2}
-								required
-								className={
-									validationErrors.shortDescription ? "border-red-500" : ""
-								}
-							/>
-							{validationErrors.shortDescription && (
-								<p className='text-sm text-red-500'>
-									{validationErrors.shortDescription}
-								</p>
-							)}
-						</div>
+							<div className='grid gap-2'>
+								<Label htmlFor='shortDescription'>
+									Short Description
+								</Label>
+								<Textarea
+									id='shortDescription'
+									name='shortDescription'
+									value={formData.shortDescription}
+									onChange={handleInputChange}
+									placeholder='Enter short description'
+								/>
+								{validationErrors.shortDescription && (
+									<p className='text-sm text-destructive'>
+										{validationErrors.shortDescription}
+									</p>
+								)}
+							</div>
 
-						<div className='space-y-2'>
-							<Label htmlFor='longDescription'>Long Description</Label>
-							<Textarea
-								id='longDescription'
-								name='longDescription'
-								value={formData.longDescription}
-								onChange={handleInputChange}
-								placeholder='Enter detailed description'
-								rows={5}
-							/>
-						</div>
+							<div className='grid gap-2'>
+								<Label htmlFor='longDescription'>
+									Long Description
+								</Label>
+								<Textarea
+									id='longDescription'
+									name='longDescription'
+									value={formData.longDescription}
+									onChange={handleInputChange}
+									placeholder='Enter detailed description'
+								/>
+							</div>
 
-						<div className='flex items-center space-x-2'>
-							<Checkbox
-								id='featured'
-								checked={formData.featured}
-								onCheckedChange={handleCheckboxChange}
-							/>
-							<Label htmlFor='featured'>Featured Product</Label>
+							{/* Remove the featured checkbox from here */}
 						</div>
 					</TabsContent>
 
@@ -768,7 +742,7 @@ export function ProductForm({
 					<TabsContent value='images' className='space-y-6'>
 						<div className='space-y-4'>
 							<div className='flex items-center justify-between'>
-								<Label>Cover Image (4:3 ratio images only)</Label>
+								<Label>Cover Image (3:4 ratio images only)</Label>
 								<Select
 									value={formData.coverImage?.id || ""}
 									onValueChange={handleCoverImageChange}
@@ -779,7 +753,7 @@ export function ProductForm({
 									<SelectContent>
 										{filteredCoverImages.length === 0 ? (
 											<SelectItem value='no-images'>
-												No 4:3 ratio images available
+												No 3:4 ratio images available
 											</SelectItem>
 										) : (
 											filteredCoverImages.map((item) => (
@@ -793,7 +767,7 @@ export function ProductForm({
 							</div>
 
 							{formData.coverImage ? (
-								<div className='relative aspect-[4/3] w-full max-w-md overflow-hidden rounded-md border'>
+								<div className='relative aspect-[3/4] w-full max-w-md overflow-hidden rounded-md border'>
 									<Image
 										src={formData.coverImage.url || "/placeholder.svg"}
 										alt={formData.coverImage.name}
@@ -802,12 +776,12 @@ export function ProductForm({
 									/>
 								</div>
 							) : (
-								<div className='flex aspect-[4/3] w-full max-w-md flex-col items-center justify-center rounded-md border border-dashed p-4'>
+								<div className='flex aspect-[3/4] w-full max-w-md flex-col items-center justify-center rounded-md border border-dashed p-4'>
 									<p className='text-sm text-muted-foreground'>
 										No cover image selected
 									</p>
 									<p className='text-xs text-muted-foreground mt-2'>
-										Please select a 4:3 ratio image
+										Please select a 3:4 ratio image
 									</p>
 								</div>
 							)}
@@ -815,7 +789,7 @@ export function ProductForm({
 
 						<div className='space-y-4'>
 							<div className='flex items-center justify-between'>
-								<Label>Product Images (4:3 ratio images only)</Label>
+								<Label>Product Images (3:4 ratio images only)</Label>
 								<Select value='image-selector' onValueChange={handleAddImage}>
 									<SelectTrigger className='w-[300px]'>
 										<SelectValue placeholder='Add product images' />
@@ -826,7 +800,7 @@ export function ProductForm({
 										</SelectItem>
 										{filteredProductImages.length === 0 ? (
 											<SelectItem value='no-images' disabled>
-												No 4:3 ratio images available
+												No 3:4 ratio images available
 											</SelectItem>
 										) : (
 											filteredProductImages.map((item) => (
@@ -840,30 +814,13 @@ export function ProductForm({
 							</div>
 
 							{formData.images && formData.images.length > 0 ? (
-								<div className='grid grid-cols-2 md:grid-cols-3 gap-4'>
-									{formData.images.map((image, index) => (
-										<div key={index} className='relative group'>
-											<div className='relative aspect-[4/3] overflow-hidden rounded-md border'>
-												<Image
-													src={image.url || "/placeholder.svg"}
-													alt={image.name}
-													fill
-													className='object-cover'
-												/>
-											</div>
-											<Button
-												variant='destructive'
-												size='icon'
-												className='absolute top-2 right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity'
-												onClick={() => handleRemoveImage(index)}
-											>
-												<Trash2 className='h-3 w-3' />
-												<span className='sr-only'>Remove</span>
-											</Button>
-											<p className='mt-1 text-xs truncate'>{image.name}</p>
-										</div>
-									))}
-								</div>
+								<SortableImageGallery
+									images={formData.images}
+									onImagesReorder={(newImages) =>
+										setFormData((prev) => ({ ...prev, images: newImages }))
+									}
+									onImageRemove={handleRemoveImage}
+								/>
 							) : (
 								<p className='text-sm text-muted-foreground'>
 									No product images added yet
