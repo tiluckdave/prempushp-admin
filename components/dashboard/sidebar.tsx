@@ -69,7 +69,7 @@ export function DashboardSidebar() {
 	];
 
 	return (
-		<div className='h-screen w-64 border-r bg-sidebar'>
+		<div className='h-screen w-64 border-r bg-sidebar overflow-none'>
 			<div className='flex h-16 items-center border-b px-4'>
 				<h1 className='text-xl font-bold text-primary'>Prem Pushp Admin</h1>
 			</div>

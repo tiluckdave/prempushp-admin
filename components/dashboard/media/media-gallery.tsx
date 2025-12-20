@@ -33,46 +33,37 @@ import {
 interface MediaGalleryProps {
 	media: MediaItem[];
 	loading: boolean;
-	onMediaUpdate: (media: MediaItem[]) => void;
+	onRefresh: () => void;
 }
 
-export function MediaGallery({
-	media,
-	loading,
-	onMediaUpdate,
-}: MediaGalleryProps) {
-	const [editingMedia, setEditingMedia] = useState<MediaItem | null>(null);
+export function MediaGallery({ media, loading, onRefresh }: MediaGalleryProps) {
 	const [newName, setNewName] = useState("");
 	const [detailsMedia, setDetailsMedia] = useState<MediaItem | null>(null);
 	const [deleteMedia, setDeleteMedia] = useState<MediaItem | null>(null);
 	const [isDeleting, setIsDeleting] = useState(false);
+	const [isEditingName, setIsEditingName] = useState(false);
 	const { toast } = useToast();
-
-	const handleEdit = (item: MediaItem) => {
-		setEditingMedia(item);
-		setNewName(item.name);
-	};
 
 	const handleShowDetails = (item: MediaItem) => {
 		setDetailsMedia(item);
+		setNewName(item.name);
+		setIsEditingName(false);
 	};
 
 	const handleUpdateName = async () => {
-		if (!editingMedia || !newName.trim()) return;
+		if (!detailsMedia || !newName.trim()) return;
 
 		try {
-			const mediaRef = doc(db, "media", editingMedia.id);
+			const mediaRef = doc(db, "media", detailsMedia.id);
 			await updateDoc(mediaRef, {
 				name: newName.trim(),
 			});
 
-			// Update local state
-			const updatedMedia = media.map((item) =>
-				item.id === editingMedia.id ? { ...item, name: newName.trim() } : item
-			);
+			const updatedDetails = { ...detailsMedia, name: newName.trim() };
+			setDetailsMedia(updatedDetails);
 
-			onMediaUpdate(updatedMedia);
-			setEditingMedia(null);
+			onRefresh();
+			setIsEditingName(false);
 
 			toast({
 				title: "Success",
@@ -114,9 +105,7 @@ export function MediaGallery({
 			// Delete from Firestore
 			await deleteDoc(doc(db, "media", deleteMedia.id));
 
-			// Update local state
-			const updatedMedia = media.filter((i) => i.id !== deleteMedia.id);
-			onMediaUpdate(updatedMedia);
+			onRefresh();
 
 			toast({
 				title: "Success",
@@ -152,104 +141,52 @@ export function MediaGallery({
 	}
 
 	return (
-		<>
-			<div className='grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'>
+		<div>
+			<div className='grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8'>
 				{media.map((item) => (
 					<Card
 						key={item.id}
 						className='overflow-hidden group hover:shadow-md transition-all'
 					>
-						<div className='relative aspect-square'>
+						<div className='relative aspect-[3/4]'>
 							<Image
 								src={item.url || "/placeholder.svg"}
 								alt={item.name}
 								fill
 								className='object-cover'
 							/>
-							<div className='absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100'>
-								<div className='flex gap-2'>
-									<Button
-										variant='secondary'
-										size='sm'
-										onClick={() => handleEdit(item)}
-									>
-										<Edit className='h-4 w-4 mr-1' />
-										Edit
-									</Button>
-									<Button
-										variant='destructive'
-										size='sm'
-										onClick={() => handleDeleteClick(item)}
-									>
-										<Trash2 className='h-4 w-4 mr-1' />
-										Delete
-									</Button>
-								</div>
-							</div>
 						</div>
-						<CardContent className='p-4'>
-							<div className='flex flex-col gap-2'>
+						<CardContent className='px-4 py-1'>
+							<div className='flex justify-between items-center'>
 								<p className='truncate font-medium'>{item.name}</p>
-								<div className='flex justify-between items-center'>
-									<p className='text-xs text-muted-foreground'>
-										{item.aspectRatio} • {item.width}x{item.height}
-									</p>
-									<Button
-										variant='ghost'
-										size='icon'
-										onClick={() => handleShowDetails(item)}
-									>
-										<Info className='h-4 w-4' />
-										<span className='sr-only'>Details</span>
-									</Button>
-								</div>
+								<Button
+									variant='ghost'
+									size='icon'
+									onClick={() => handleShowDetails(item)}
+								>
+									<Info className='h-4 w-4' />
+									<span className='sr-only'>Details</span>
+								</Button>
 							</div>
 						</CardContent>
 					</Card>
 				))}
 			</div>
 
-			{/* Edit Dialog */}
-			<Dialog
-				open={!!editingMedia}
-				onOpenChange={(open) => !open && setEditingMedia(null)}
-			>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Edit Image</DialogTitle>
-					</DialogHeader>
-					<div className='grid gap-4 py-4'>
-						<div className='grid gap-2'>
-							<Label htmlFor='edit-name'>Image Name</Label>
-							<Input
-								id='edit-name'
-								value={newName}
-								onChange={(e) => setNewName(e.target.value)}
-								placeholder='Enter image name'
-							/>
-						</div>
-					</div>
-					<DialogFooter>
-						<DialogClose asChild>
-							<Button variant='outline'>Cancel</Button>
-						</DialogClose>
-						<Button onClick={handleUpdateName}>Update Name</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-
 			{/* Details Dialog */}
 			<Dialog
 				open={!!detailsMedia}
 				onOpenChange={(open) => !open && setDetailsMedia(null)}
 			>
-				<DialogContent>
+				<DialogContent className='sm:max-w-3xl'>
 					<DialogHeader>
-						<DialogTitle>Image Details</DialogTitle>
+						<DialogTitle>
+							{isEditingName ? "Edit Image Name" : "Image Details"}
+						</DialogTitle>
 					</DialogHeader>
 					{detailsMedia && (
-						<div className='grid gap-4 py-4'>
-							<div className='relative aspect-video overflow-hidden rounded-md'>
+						<div className='grid grid-cols-1 md:grid-cols-2 gap-8 py-4'>
+							<div className='relative aspect-[3/4] overflow-hidden rounded-md'>
 								<Image
 									src={detailsMedia.url || "/placeholder.svg"}
 									alt={detailsMedia.name}
@@ -257,34 +194,45 @@ export function MediaGallery({
 									className='object-cover'
 								/>
 							</div>
-							<div className='grid gap-2'>
-								<div className='flex justify-between'>
-									<span className='font-medium'>Name:</span>
-									<span>{detailsMedia.name}</span>
-								</div>
-								<div className='flex justify-between'>
-									<span className='font-medium'>Dimensions:</span>
-									<span>
-										{detailsMedia.width}x{detailsMedia.height}
-									</span>
-								</div>
-								<div className='flex justify-between'>
-									<span className='font-medium'>Aspect Ratio:</span>
-									<span>{detailsMedia.aspectRatio}</span>
-								</div>
-								<div className='flex justify-between'>
-									<span className='font-medium'>Format:</span>
-									<span>{detailsMedia.format}</span>
-								</div>
-								<div className='flex justify-between'>
-									<span className='font-medium'>Size:</span>
-									<span>{(detailsMedia.size / 1024 / 1024).toFixed(2)} MB</span>
-								</div>
-								<div className='flex justify-between'>
-									<span className='font-medium'>URL:</span>
+							<div className='grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 self-start'>
+								<span className='font-medium text-muted-foreground'>Name:</span>
+								{isEditingName ? (
+									<Input
+										value={newName}
+										onChange={(e) => setNewName(e.target.value)}
+										className='text-right'
+									/>
+								) : (
+									<span className='text-right'>{detailsMedia.name}</span>
+								)}
+
+								<span className='font-medium text-muted-foreground'>
+									Dimensions:
+								</span>
+								<span className='text-right'>
+									{detailsMedia.width}x{detailsMedia.height}
+								</span>
+
+								<span className='font-medium text-muted-foreground'>
+									Aspect Ratio:
+								</span>
+								<span className='text-right'>{detailsMedia.aspectRatio}</span>
+
+								<span className='font-medium text-muted-foreground'>
+									Format:
+								</span>
+								<span className='text-right'>{detailsMedia.format}</span>
+
+								<span className='font-medium text-muted-foreground'>Size:</span>
+								<span className='text-right'>
+									{(detailsMedia.size / 1024 / 1024).toFixed(2)} MB
+								</span>
+
+								<span className='font-medium text-muted-foreground'>URL:</span>
+								<div className='text-right'>
 									<Button
 										variant='link'
-										className='h-auto p-0 text-right'
+										className='h-auto p-0'
 										onClick={() => {
 											navigator.clipboard.writeText(detailsMedia.url);
 											toast({
@@ -298,10 +246,45 @@ export function MediaGallery({
 							</div>
 						</div>
 					)}
-					<DialogFooter>
-						<DialogClose asChild>
-							<Button>Close</Button>
-						</DialogClose>
+					<DialogFooter className='sm:justify-between'>
+						<Button
+							variant='destructive'
+							onClick={() => {
+								if (detailsMedia) {
+									handleDeleteClick(detailsMedia);
+								}
+								setDetailsMedia(null);
+							}}
+						>
+							<Trash2 className='h-4 w-4 mr-2' />
+							Delete
+						</Button>
+						<div className='flex gap-2'>
+							{isEditingName ? (
+								<>
+									<Button
+										variant='outline'
+										onClick={() => setIsEditingName(false)}
+									>
+										Cancel
+									</Button>
+									<Button onClick={handleUpdateName}>Save</Button>
+								</>
+							) : (
+								<>
+									<Button
+										variant='secondary'
+										onClick={() => setIsEditingName(true)}
+									>
+										<Edit className='h-4 w-4 mr-2' />
+										Edit
+									</Button>
+									<DialogClose asChild>
+										<Button>Close</Button>
+									</DialogClose>
+								</>
+							)}
+						</div>
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
@@ -337,6 +320,6 @@ export function MediaGallery({
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
-		</>
+		</div>
 	);
 }

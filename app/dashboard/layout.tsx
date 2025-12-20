@@ -11,7 +11,9 @@ export default function DashboardLayout({
 		<div className='flex h-screen'>
 			<SidebarProvider>
 				<DashboardSidebar />
-				<div className='flex-1 overflow-auto'>{children}</div>
+				<div className='flex-1 relative'>
+					<div className='absolute inset-0 overflow-auto'>{children}</div>
+				</div>
 			</SidebarProvider>
 		</div>
 	);

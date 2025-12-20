@@ -22,11 +22,10 @@ import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import type { MediaItem } from "@/types/media";
 
 interface MediaUploadProps {
-	onMediaUpdate: (media: MediaItem[]) => void;
-	media: MediaItem[]; // Add this line
+	onRefresh: () => void;
 }
 
-export function MediaUpload({ onMediaUpdate, media }: MediaUploadProps) {
+export function MediaUpload({ onRefresh }: MediaUploadProps) {
 	const [file, setFile] = useState<File | null>(null);
 	const [name, setName] = useState("");
 	const [uploading, setUploading] = useState(false);
@@ -92,10 +91,14 @@ export function MediaUpload({ onMediaUpdate, media }: MediaUploadProps) {
 
 			const aspectRatio = getAspectRatio(img.width, img.height);
 
+			// Add transformations to the Cloudinary URL
+			const urlParts = data.secure_url.split("/upload/");
+			const transformedUrl = `${urlParts[0]}/upload/q_auto,f_auto/${urlParts[1]}`;
+
 			// Save to Firestore
 			const mediaDoc = await addDoc(collection(db, "media"), {
 				name: name.trim(),
-				url: data.secure_url,
+				url: transformedUrl,
 				publicId: data.public_id,
 				width: data.width,
 				height: data.height,
@@ -105,22 +108,7 @@ export function MediaUpload({ onMediaUpdate, media }: MediaUploadProps) {
 				createdAt: serverTimestamp(),
 			});
 
-			// Fetch the updated media list
-			const newMedia: MediaItem = {
-				id: mediaDoc.id,
-				name: name.trim(),
-				url: data.secure_url,
-				publicId: data.public_id,
-				width: data.width,
-				height: data.height,
-				aspectRatio,
-				format: data.format,
-				size: file.size,
-				createdAt: new Date(),
-			};
-
-			// Update the parent component with all media plus the new one
-			onMediaUpdate([...media, newMedia]);
+			onRefresh();
 
 			// Reset form
 			setFile(null);

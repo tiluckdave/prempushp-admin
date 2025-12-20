@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import crypto from "crypto";
+import { v2 as cloudinary } from "cloudinary";
+
+cloudinary.config({
+	cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
+	api_key: process.env.CLOUDINARY_API_KEY,
+	api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 export async function POST(request: Request) {
 	try {
@@ -12,49 +18,19 @@ export async function POST(request: Request) {
 			);
 		}
 
-		const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-		const apiKey = process.env.CLOUDINARY_API_KEY;
-		const apiSecret = process.env.CLOUDINARY_API_SECRET;
+		const result = await cloudinary.uploader.destroy(publicId, {
+			invalidate: true,
+			resource_type: "image",
+		});
 
-		if (!cloudName || !apiKey || !apiSecret) {
-			return NextResponse.json(
-				{ error: "Cloudinary credentials not configured" },
-				{ status: 500 }
-			);
-		}
-
-		// Generate timestamp and signature for Cloudinary API
-		const timestamp = Math.round(new Date().getTime() / 1000);
-		const signature = crypto
-			.createHash("sha1")
-			.update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
-			.digest("hex");
-
-		// Make request to Cloudinary API to delete the image
-		const formData = new FormData();
-		formData.append("public_id", publicId);
-		formData.append("timestamp", timestamp.toString());
-		formData.append("api_key", apiKey);
-		formData.append("signature", signature);
-
-		const response = await fetch(
-			`https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`,
-			{
-				method: "POST",
-				body: formData,
-			}
-		);
-
-		const data = await response.json();
-
-		if (data.result !== "ok") {
+		if (result.result !== "ok") {
 			return NextResponse.json(
 				{ error: "Failed to delete image from Cloudinary" },
 				{ status: 500 }
 			);
 		}
 
-		return NextResponse.json({ success: true });
+		return NextResponse.json({ success: true, result });
 	} catch (error) {
 		console.error("Error deleting image from Cloudinary:", error);
 		return NextResponse.json(
