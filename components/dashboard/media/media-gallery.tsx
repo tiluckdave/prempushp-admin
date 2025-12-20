@@ -19,6 +19,7 @@ import { Edit, Trash2, Info } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { doc, updateDoc, deleteDoc } from "firebase/firestore";
 import type { MediaItem } from "@/types/media";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -34,9 +35,17 @@ interface MediaGalleryProps {
 	media: MediaItem[];
 	loading: boolean;
 	onRefresh: () => void;
+	selectedMediaItems: string[];
+	onSelectImage: (id: string) => void;
 }
 
-export function MediaGallery({ media, loading, onRefresh }: MediaGalleryProps) {
+export function MediaGallery({
+	media,
+	loading,
+	onRefresh,
+	selectedMediaItems,
+	onSelectImage,
+}: MediaGalleryProps) {
 	const [newName, setNewName] = useState("");
 	const [detailsMedia, setDetailsMedia] = useState<MediaItem | null>(null);
 	const [deleteMedia, setDeleteMedia] = useState<MediaItem | null>(null);
@@ -95,7 +104,7 @@ export function MediaGallery({ media, loading, onRefresh }: MediaGalleryProps) {
 				headers: {
 					"Content-Type": "application/json",
 				},
-				body: JSON.stringify({ publicId: deleteMedia.publicId }),
+				body: JSON.stringify({ publicIds: [deleteMedia.publicId] }),
 			});
 
 			if (!response.ok) {
@@ -142,11 +151,14 @@ export function MediaGallery({ media, loading, onRefresh }: MediaGalleryProps) {
 
 	return (
 		<div>
-			<div className='grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8'>
+			<div className='grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8'>
 				{media.map((item) => (
 					<Card
 						key={item.id}
-						className='overflow-hidden group hover:shadow-md transition-all'
+						className={`overflow-hidden group hover:shadow-md transition-all relative ${
+							selectedMediaItems.includes(item.id) ? "ring-2 ring-primary" : ""
+						}`}
+						onClick={() => onSelectImage(item.id)}
 					>
 						<div className='relative aspect-[3/4]'>
 							<Image
@@ -156,13 +168,25 @@ export function MediaGallery({ media, loading, onRefresh }: MediaGalleryProps) {
 								className='object-cover'
 							/>
 						</div>
-						<CardContent className='px-4 py-1'>
-							<div className='flex justify-between items-center'>
-								<p className='truncate font-medium'>{item.name}</p>
+						<CardContent className='px-4 py-2'>
+							<div className='flex justify-between items-center gap-2'>
+								<Checkbox
+									checked={selectedMediaItems.includes(item.id)}
+									className='h-4 w-4'
+									onClick={(e) => {
+										e.stopPropagation();
+										onSelectImage(item.id);
+									}}
+								/>
+								<p className='truncate font-medium flex-1'>{item.name}</p>
 								<Button
 									variant='ghost'
 									size='icon'
-									onClick={() => handleShowDetails(item)}
+									className='h-8 w-8'
+									onClick={(e) => {
+										e.stopPropagation();
+										handleShowDetails(item);
+									}}
 								>
 									<Info className='h-4 w-4' />
 									<span className='sr-only'>Details</span>

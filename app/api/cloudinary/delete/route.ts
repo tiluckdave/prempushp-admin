@@ -9,23 +9,49 @@ cloudinary.config({
 
 export async function POST(request: Request) {
 	try {
-		const { publicId } = await request.json();
+		const { publicIds } = await request.json();
 
-		if (!publicId) {
+		if (!publicIds || !Array.isArray(publicIds) || publicIds.length === 0) {
 			return NextResponse.json(
-				{ error: "Public ID is required" },
+				{ error: "An array of public IDs is required" },
 				{ status: 400 }
 			);
 		}
 
-		const result = await cloudinary.uploader.destroy(publicId, {
+		// For single deletion, uploader.destroy is fine
+		if (publicIds.length === 1) {
+			const result = await cloudinary.uploader.destroy(publicIds[0], {
+				invalidate: true,
+				resource_type: "image",
+			});
+			if (result.result !== "ok") {
+				return NextResponse.json(
+					{ error: "Failed to delete image from Cloudinary" },
+					{ status: 500 }
+				);
+			}
+			return NextResponse.json({ success: true, result });
+		}
+
+		// For bulk deletion
+		const result = await cloudinary.api.delete_resources(publicIds, {
 			invalidate: true,
 			resource_type: "image",
 		});
 
-		if (result.result !== "ok") {
+		// Check if all deletions were successful
+		const allOk = Object.values(result.deleted).every(
+			(status) => status === "deleted"
+		);
+
+		if (!allOk) {
+			// You might want to log more details about which ones failed
+			console.error("Some images failed to delete from Cloudinary:", result);
 			return NextResponse.json(
-				{ error: "Failed to delete image from Cloudinary" },
+				{
+					error: "Some images failed to delete from Cloudinary",
+					details: result.deleted,
+				},
 				{ status: 500 }
 			);
 		}
