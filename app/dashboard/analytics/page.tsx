@@ -6,7 +6,6 @@ import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { DashboardHeader } from "@/components/dashboard/header";
 import { OverviewCards } from "@/components/dashboard/analytics/overview-cards";
 import { TrafficChart } from "@/components/dashboard/analytics/traffic-chart";
-import { RealtimeBadge } from "@/components/dashboard/analytics/realtime-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrafficFilters } from "@/components/dashboard/analytics/traffic-filters";
 import PagesTable from "@/components/dashboard/analytics/pages-table";
@@ -126,11 +125,7 @@ export default function AnalyticsPage() {
 
 	return (
 		<div className='flex flex-col min-h-screen'>
-			<DashboardHeader title='Analytics'>
-				{viewsData?.realtime_views !== undefined && (
-					<RealtimeBadge count={viewsData.realtime_views} />
-				)}
-			</DashboardHeader>
+			<DashboardHeader title='Analytics' />
 			<main className='flex-1 p-6 space-y-6'>
 				{viewsData && (
 					<OverviewCards
