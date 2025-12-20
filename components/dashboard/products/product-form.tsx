@@ -48,6 +48,7 @@ import type { Product, ProductSize, Category } from "@/types/product";
 import type { MediaItem } from "@/types/media";
 import Image from "next/image";
 import { SortableImageGallery } from "./sortable-image-gallery";
+import { MediaSearch } from "@/components/dashboard/media/media-search";
 
 interface ProductFormProps {
 	product: Product | null;
@@ -99,6 +100,8 @@ export function ProductForm({
 	const [newDietaryPreference, setNewDietaryPreference] = useState("");
 	const [loading, setLoading] = useState(false);
 	const [activeTab, setActiveTab] = useState("basic");
+	const [coverImageSearchTerm, setCoverImageSearchTerm] = useState("");
+	const [productImageSearchTerm, setProductImageSearchTerm] = useState("");
 	const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
 	const [validationErrors, setValidationErrors] = useState<{
 		name?: string;
@@ -125,17 +128,29 @@ export function ProductForm({
 	}, [product]);
 
 	useEffect(() => {
-		// Filter media to only show images with approximately 3:4 aspect ratio for cover images and product images
 		if (media) {
-			const filtered = media.filter((item) => {
+			const aspectRatioFiltered = media.filter((item) => {
 				const aspectRatio = item.width / item.height;
-				return Math.abs(aspectRatio - 3/4) < 0.1; // Allow some tolerance for rounding
+				return Math.abs(aspectRatio - 3 / 4) < 0.1;
 			});
 
-			setFilteredCoverImages(filtered);
-			setFilteredProductImages(filtered);
+			let filteredCovers = [...aspectRatioFiltered];
+			if (coverImageSearchTerm.trim()) {
+				filteredCovers = aspectRatioFiltered.filter((item) =>
+					item.name.toLowerCase().includes(coverImageSearchTerm.toLowerCase())
+				);
+			}
+			setFilteredCoverImages(filteredCovers);
+
+			let filteredProducts = [...aspectRatioFiltered];
+			if (productImageSearchTerm.trim()) {
+				filteredProducts = aspectRatioFiltered.filter((item) =>
+					item.name.toLowerCase().includes(productImageSearchTerm.toLowerCase())
+				);
+			}
+			setFilteredProductImages(filteredProducts);
 		}
-	}, [media]);
+	}, [media, coverImageSearchTerm, productImageSearchTerm]);
 
 	const fetchCategories = async () => {
 		try {
@@ -461,10 +476,7 @@ export function ProductForm({
 									</SelectTrigger>
 									<SelectContent>
 										{categories.map((category) => (
-											<SelectItem
-												key={category.id}
-												value={category.id}
-											>
+											<SelectItem key={category.id} value={category.id}>
 												{category.name}
 											</SelectItem>
 										))}
@@ -478,9 +490,7 @@ export function ProductForm({
 							</div>
 
 							<div className='grid gap-2'>
-								<Label htmlFor='shortDescription'>
-									Short Description
-								</Label>
+								<Label htmlFor='shortDescription'>Short Description</Label>
 								<Textarea
 									id='shortDescription'
 									name='shortDescription'
@@ -496,9 +506,7 @@ export function ProductForm({
 							</div>
 
 							<div className='grid gap-2'>
-								<Label htmlFor='longDescription'>
-									Long Description
-								</Label>
+								<Label htmlFor='longDescription'>Long Description</Label>
 								<Textarea
 									id='longDescription'
 									name='longDescription'
@@ -742,32 +750,35 @@ export function ProductForm({
 					<TabsContent value='images' className='space-y-6'>
 						<div className='space-y-4'>
 							<div className='flex items-center justify-between'>
-								<Label>Cover Image (3:4 ratio images only)</Label>
-								<Select
-									value={formData.coverImage?.id || ""}
-									onValueChange={handleCoverImageChange}
-								>
-									<SelectTrigger className='w-[300px]'>
-										<SelectValue placeholder='Select cover image' />
-									</SelectTrigger>
-									<SelectContent>
-										{filteredCoverImages.length === 0 ? (
-											<SelectItem value='no-images'>
-												No 3:4 ratio images available
-											</SelectItem>
-										) : (
-											filteredCoverImages.map((item) => (
-												<SelectItem key={item.id} value={item.id}>
-													{item.name} ({item.width}x{item.height})
+								<Label>Cover Image</Label>
+								<div className='flex gap-2'>
+									<MediaSearch onSearch={setCoverImageSearchTerm} />
+									<Select
+										value={formData.coverImage?.id || ""}
+										onValueChange={handleCoverImageChange}
+									>
+										<SelectTrigger className='w-[300px]'>
+											<SelectValue placeholder='Select cover image' />
+										</SelectTrigger>
+										<SelectContent>
+											{filteredCoverImages.length === 0 ? (
+												<SelectItem value='no-images'>
+													No 3:4 ratio images available
 												</SelectItem>
-											))
-										)}
-									</SelectContent>
-								</Select>
+											) : (
+												filteredCoverImages.map((item) => (
+													<SelectItem key={item.id} value={item.id}>
+														{item.name} ({item.width}x{item.height})
+													</SelectItem>
+												))
+											)}
+										</SelectContent>
+									</Select>
+								</div>
 							</div>
 
 							{formData.coverImage ? (
-								<div className='relative aspect-[3/4] w-full max-w-md overflow-hidden rounded-md border'>
+								<div className='relative aspect-[3/4] w-full max-w-sm overflow-hidden rounded-md border'>
 									<Image
 										src={formData.coverImage.url || "/placeholder.svg"}
 										alt={formData.coverImage.name}
@@ -776,7 +787,7 @@ export function ProductForm({
 									/>
 								</div>
 							) : (
-								<div className='flex aspect-[3/4] w-full max-w-md flex-col items-center justify-center rounded-md border border-dashed p-4'>
+								<div className='flex aspect-[3/4] w-full max-w-sm flex-col items-center justify-center rounded-md border border-dashed p-4'>
 									<p className='text-sm text-muted-foreground'>
 										No cover image selected
 									</p>
@@ -789,28 +800,31 @@ export function ProductForm({
 
 						<div className='space-y-4'>
 							<div className='flex items-center justify-between'>
-								<Label>Product Images (3:4 ratio images only)</Label>
-								<Select value='image-selector' onValueChange={handleAddImage}>
-									<SelectTrigger className='w-[300px]'>
-										<SelectValue placeholder='Add product images' />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value='image-selector'>
-											Select an image
-										</SelectItem>
-										{filteredProductImages.length === 0 ? (
-											<SelectItem value='no-images' disabled>
-												No 3:4 ratio images available
+								<Label>Product Images</Label>
+								<div className='flex gap-2'>
+									<MediaSearch onSearch={setProductImageSearchTerm} />
+									<Select value='image-selector' onValueChange={handleAddImage}>
+										<SelectTrigger className='w-[300px]'>
+											<SelectValue placeholder='Add product images' />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value='image-selector'>
+												Select an image
 											</SelectItem>
-										) : (
-											filteredProductImages.map((item) => (
-												<SelectItem key={item.id} value={item.id}>
-													{item.name} ({item.width}x{item.height})
+											{filteredProductImages.length === 0 ? (
+												<SelectItem value='no-images' disabled>
+													No 3:4 ratio images available
 												</SelectItem>
-											))
-										)}
-									</SelectContent>
-								</Select>
+											) : (
+												filteredProductImages.map((item) => (
+													<SelectItem key={item.id} value={item.id}>
+														{item.name} ({item.width}x{item.height})
+													</SelectItem>
+												))
+											)}
+										</SelectContent>
+									</Select>
+								</div>
 							</div>
 
 							{formData.images && formData.images.length > 0 ? (
