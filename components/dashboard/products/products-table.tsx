@@ -10,12 +10,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import {
-	Trash2,
-	Package,
-	ArrowDown,
-	ArrowUp,
-} from "lucide-react";
+import { Trash2, Package, ArrowDown, ArrowUp } from "lucide-react";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -39,13 +34,13 @@ import {
 } from "firebase/firestore";
 import type { Product } from "@/types/product";
 import Image from "next/image";
-import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Edit } from "lucide-react";
+import Link from "next/link";
 
 interface ProductsTableProps {
 	products: Product[];
 	loading: boolean;
-	onEdit: (product: Product) => void;
 	onProductUpdate: (products: Product[]) => void;
 	sortField: string;
 	sortDirection: "asc" | "desc";
@@ -55,7 +50,6 @@ interface ProductsTableProps {
 export function ProductsTable({
 	products,
 	loading,
-	onEdit,
 	onProductUpdate,
 	sortField,
 	sortDirection,
@@ -241,11 +235,11 @@ export function ProductsTable({
 								Name{" "}
 								{sortField === "name" && (sortDirection === "asc" ? "↑" : "↓")}
 							</TableHead>
-							<TableHead className='w-[12.5%]'>Category</TableHead>
-							<TableHead className='w-[37.5%]'>Description</TableHead>
-							<TableHead className='w-[100px] text-right'>New</TableHead>
-							<TableHead className='w-[100px] text-right'>Featured</TableHead>
-							<TableHead className='w-[100px] text-right'>Published</TableHead>
+							<TableHead className='w-[15%]'>Category</TableHead>
+							<TableHead className='w-[35%]'>Description</TableHead>
+							<TableHead className='w-[40px] text-center'>New</TableHead>
+							<TableHead className='w-[40px] text-center'>Feat</TableHead>
+							<TableHead className='w-[40px] text-center'>Pubs</TableHead>
 							<TableHead className='w-[100px] text-right'>Actions</TableHead>
 						</TableRow>
 					</TableHeader>
@@ -300,27 +294,27 @@ export function ProductsTable({
 									<TableCell className='max-w-[300px] truncate'>
 										{product.shortDescription}
 									</TableCell>
-									<TableCell className='text-right'>
-										<div className='flex justify-end'>
-											<Switch
+									<TableCell className='text-center'>
+										<div className='flex justify-center'>
+											<Checkbox
 												checked={product.isNew}
 												onCheckedChange={() => handleNewToggle(product)}
 												disabled={isUpdating}
 											/>
 										</div>
 									</TableCell>
-									<TableCell className='text-right'>
-										<div className='flex justify-end'>
-											<Switch
+									<TableCell className='text-center'>
+										<div className='flex justify-center'>
+											<Checkbox
 												checked={product.featured}
 												onCheckedChange={() => handleFeaturedToggle(product)}
 												disabled={isUpdating}
 											/>
 										</div>
 									</TableCell>
-									<TableCell className='text-right'>
-										<div className='flex justify-end'>
-											<Switch
+									<TableCell className='text-center'>
+										<div className='flex justify-center'>
+											<Checkbox
 												checked={product.published}
 												onCheckedChange={() => handlePublishToggle(product)}
 												disabled={isUpdating}
@@ -329,18 +323,17 @@ export function ProductsTable({
 									</TableCell>
 									<TableCell className='text-right'>
 										<div className='flex justify-end gap-2'>
-											<Button
-												variant='ghost'
-												size='icon'
-												onClick={() => onEdit(product)}
-											>
-												<Edit className='h-4 w-4' />
-												<span className='sr-only'>Edit</span>
+											<Button variant='ghost' size='icon' asChild>
+												<Link href={`/dashboard/products/edit/${product.id}`}>
+													<Edit className='h-4 w-4' />
+													<span className='sr-only'>Edit</span>
+												</Link>
 											</Button>
 											<Button
 												variant='ghost'
 												size='icon'
 												onClick={() => handleDeleteClick(product.id)}
+												className='text-red-500 hover:text-red-600'
 											>
 												<Trash2 className='h-4 w-4' />
 												<span className='sr-only'>Delete</span>

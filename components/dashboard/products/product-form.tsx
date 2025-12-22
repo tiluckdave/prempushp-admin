@@ -1,15 +1,8 @@
 "use client";
 
 import type React from "react";
-
 import { useState, useEffect } from "react";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogFooter,
-} from "@/components/ui/dialog";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +15,6 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
 	Table,
 	TableBody,
@@ -31,7 +23,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { PlusCircle, Trash2 } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PlusCircle, Trash2, ArrowLeft, Edit, Check } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { db } from "@/lib/firebase";
 import {
@@ -43,41 +36,48 @@ import {
 	serverTimestamp,
 	query,
 	orderBy,
+	getDoc,
 } from "firebase/firestore";
-import type { Product, ProductSize, Category } from "@/types/product";
+import type {
+	Product,
+	ProductSize,
+	Category,
+	OnlineStoreLink,
+	ProductImage,
+} from "@/types/product";
 import type { MediaItem } from "@/types/media";
-import Image from "next/image";
 import { SortableImageGallery } from "./sortable-image-gallery";
 import { MediaSearch } from "@/components/dashboard/media/media-search";
+import dynamic from "next/dynamic";
 
-interface ProductFormProps {
-	product: Product | null;
-	onClose: () => void;
-	onProductUpdate: (products: Product[]) => void;
+const MDEditor = dynamic(() => import("@uiw/react-md-editor"), { ssr: false });
+
+interface Store {
+	id: string;
+	name: string;
+	link: string;
 }
 
-export function ProductForm({
-	product,
-	onClose,
-	onProductUpdate,
-}: ProductFormProps) {
+interface ProductFormProps {
+	productId?: string;
+}
+
+const EMPTY_SIZE: ProductSize = { size: "", unit: "", mrp: "" };
+const EMPTY_STORE_LINK: OnlineStoreLink = {
+	storeId: "",
+	storeName: "",
+	link: "",
+};
+
+export function ProductForm({ productId }: ProductFormProps) {
+	const router = useRouter();
 	const [formData, setFormData] = useState<Partial<Product>>({
 		name: "",
-		category: {
-			id: "",
-			name: "",
-		},
+		category: { id: "", name: "" },
 		shortDescription: "",
 		longDescription: "",
 		sizes: [],
 		ingredients: [],
-		nutritionInfo: {
-			servingSize: "",
-			calories: "",
-			protein: "",
-			carbs: "",
-			fat: "",
-		},
 		storageInstructions: "",
 		dietaryPreferences: [],
 		featured: false,
@@ -85,108 +85,82 @@ export function ProductForm({
 		isNew: false,
 		images: [],
 		coverImage: null,
+		onlineStores: [],
 	});
 
 	const [categories, setCategories] = useState<Category[]>([]);
 	const [media, setMedia] = useState<MediaItem[]>([]);
-	const [filteredCoverImages, setFilteredCoverImages] = useState<MediaItem[]>(
-		[]
-	);
-	const [filteredProductImages, setFilteredProductImages] = useState<
-		MediaItem[]
-	>([]);
-	const [newSize, setNewSize] = useState<ProductSize>({ size: "", mrp: "" });
+	const [stores, setStores] = useState<Store[]>([]);
+	const [newSize, setNewSize] = useState<ProductSize>(EMPTY_SIZE);
+	const [editingSizeIndex, setEditingSizeIndex] = useState<number | null>(null);
 	const [newIngredient, setNewIngredient] = useState("");
 	const [newDietaryPreference, setNewDietaryPreference] = useState("");
+	const [newStoreLink, setNewStoreLink] = useState(EMPTY_STORE_LINK);
+	const [editingStoreIndex, setEditingStoreIndex] = useState<number | null>(
+		null
+	);
 	const [loading, setLoading] = useState(false);
-	const [activeTab, setActiveTab] = useState("basic");
-	const [coverImageSearchTerm, setCoverImageSearchTerm] = useState("");
-	const [productImageSearchTerm, setProductImageSearchTerm] = useState("");
-	const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
-	const [validationErrors, setValidationErrors] = useState<{
-		name?: string;
-		category?: string;
-		shortDescription?: string;
-	}>({});
+	const [isFetching, setIsFetching] = useState(true);
+	const [imageSearchTerm, setImageSearchTerm] = useState("");
 
 	const { toast } = useToast();
 
 	useEffect(() => {
-		fetchCategories();
-		fetchMedia();
+		fetchInitialData();
+	}, [productId]);
 
-		if (product) {
-			setFormData({
-				...product,
-			});
-
-			// Set selected image IDs for the dropdown
-			if (product.images && product.images.length > 0) {
-				setSelectedImageIds(product.images.map((img) => img.id));
-			}
-		}
-	}, [product]);
-
-	useEffect(() => {
-		if (media) {
-			const aspectRatioFiltered = media.filter((item) => {
-				const aspectRatio = item.width / item.height;
-				return Math.abs(aspectRatio - 3 / 4) < 0.1;
-			});
-
-			let filteredCovers = [...aspectRatioFiltered];
-			if (coverImageSearchTerm.trim()) {
-				filteredCovers = aspectRatioFiltered.filter((item) =>
-					item.name.toLowerCase().includes(coverImageSearchTerm.toLowerCase())
-				);
-			}
-			setFilteredCoverImages(filteredCovers);
-
-			let filteredProducts = [...aspectRatioFiltered];
-			if (productImageSearchTerm.trim()) {
-				filteredProducts = aspectRatioFiltered.filter((item) =>
-					item.name.toLowerCase().includes(productImageSearchTerm.toLowerCase())
-				);
-			}
-			setFilteredProductImages(filteredProducts);
-		}
-	}, [media, coverImageSearchTerm, productImageSearchTerm]);
-
-	const fetchCategories = async () => {
+	const fetchInitialData = async () => {
+		setIsFetching(true);
 		try {
-			const categoriesQuery = query(
-				collection(db, "categories"),
-				orderBy("name")
-			);
-			const snapshot = await getDocs(categoriesQuery);
-
-			const categoryList = snapshot.docs.map((doc) => ({
-				id: doc.id,
-				name: doc.data().name,
-				createdAt: doc.data().createdAt,
-				updatedAt: doc.data().updatedAt,
-			})) as Category[];
-
-			setCategories(categoryList);
+			await Promise.all([fetchCategories(), fetchMedia(), fetchStores()]);
+			if (productId) {
+				const productDoc = await getDoc(doc(db, "products", productId));
+				if (productDoc.exists()) {
+					const productData = productDoc.data() as Product;
+					setFormData({ ...productData });
+				} else {
+					toast({
+						title: "Error",
+						description: "Product not found.",
+						variant: "destructive",
+					});
+					router.push("/dashboard/products");
+				}
+			}
 		} catch (error) {
-			console.error("Error fetching categories:", error);
+			console.error("Error fetching initial data:", error);
+			toast({
+				title: "Error",
+				description: "Failed to load data.",
+				variant: "destructive",
+			});
+		} finally {
+			setIsFetching(false);
 		}
 	};
 
+	const fetchCategories = async () => {
+		const q = query(collection(db, "categories"), orderBy("name"));
+		const snapshot = await getDocs(q);
+		setCategories(
+			snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Category))
+		);
+	};
+
 	const fetchMedia = async () => {
-		try {
-			const mediaQuery = query(collection(db, "media"), orderBy("name"));
-			const snapshot = await getDocs(mediaQuery);
+		const q = query(collection(db, "media"), orderBy("createdAt", "desc"));
+		const snapshot = await getDocs(q);
+		setMedia(
+			snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as MediaItem))
+		);
+	};
 
-			const mediaItems = snapshot.docs.map((doc) => ({
-				id: doc.id,
-				...doc.data(),
-			})) as MediaItem[];
-
-			setMedia(mediaItems);
-		} catch (error) {
-			console.error("Error fetching media:", error);
-		}
+	const fetchStores = async () => {
+		const q = query(collection(db, "onlinePortals"), orderBy("name"));
+		const snapshot = await getDocs(q);
+		setStores(
+			snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Store))
+		);
 	};
 
 	const handleInputChange = (
@@ -194,33 +168,30 @@ export function ProductForm({
 	) => {
 		const { name, value } = e.target;
 		setFormData((prev) => ({ ...prev, [name]: value }));
+	};
 
-		// Clear validation error when user types
-		if (name in validationErrors) {
-			setValidationErrors((prev) => ({ ...prev, [name]: undefined }));
+	const handleAddOrUpdateSize = () => {
+		if (!newSize.size.trim() || !newSize.unit.trim() || !newSize.mrp.trim())
+			return;
+		const updatedSizes = [...(formData.sizes || [])];
+		if (editingSizeIndex !== null) {
+			updatedSizes[editingSizeIndex] = newSize;
+		} else {
+			updatedSizes.push(newSize);
 		}
+		setFormData((prev) => ({ ...prev, sizes: updatedSizes }));
+		setNewSize(EMPTY_SIZE);
+		setEditingSizeIndex(null);
 	};
 
-	const handleNutritionChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const { name, value } = e.target;
-		setFormData((prev) => ({
-			...prev,
-			nutritionInfo: {
-				...prev.nutritionInfo!,
-				[name]: value,
-			},
-		}));
+	const handleEditSize = (index: number) => {
+		setEditingSizeIndex(index);
+		setNewSize(formData.sizes![index]);
 	};
 
-	const handleAddSize = () => {
-		if (!newSize.size.trim() || !newSize.mrp.trim()) return;
-
-		setFormData((prev) => ({
-			...prev,
-			sizes: [...(prev.sizes || []), { ...newSize }],
-		}));
-
-		setNewSize({ size: "", mrp: "" });
+	const handleCancelEditSize = () => {
+		setEditingSizeIndex(null);
+		setNewSize(EMPTY_SIZE);
 	};
 
 	const handleRemoveSize = (index: number) => {
@@ -228,16 +199,49 @@ export function ProductForm({
 			...prev,
 			sizes: prev.sizes?.filter((_, i) => i !== index),
 		}));
+		if (editingSizeIndex === index) handleCancelEditSize();
+	};
+
+	const handleAddOrUpdateStore = () => {
+		if (!newStoreLink.storeId || !newStoreLink.link.trim()) return;
+		const store = stores.find((s) => s.id === newStoreLink.storeId);
+		if (!store) return;
+		const linkToSave = { ...newStoreLink, storeName: store.name };
+		const updatedStores = [...(formData.onlineStores || [])];
+		if (editingStoreIndex !== null) {
+			updatedStores[editingStoreIndex] = linkToSave;
+		} else {
+			updatedStores.push(linkToSave);
+		}
+		setFormData((prev) => ({ ...prev, onlineStores: updatedStores }));
+		setNewStoreLink(EMPTY_STORE_LINK);
+		setEditingStoreIndex(null);
+	};
+
+	const handleEditStore = (index: number) => {
+		setEditingStoreIndex(index);
+		setNewStoreLink(formData.onlineStores![index]);
+	};
+
+	const handleCancelEditStore = () => {
+		setEditingStoreIndex(null);
+		setNewStoreLink(EMPTY_STORE_LINK);
+	};
+
+	const handleRemoveStore = (index: number) => {
+		setFormData((prev) => ({
+			...prev,
+			onlineStores: prev.onlineStores?.filter((_, i) => i !== index),
+		}));
+		if (editingStoreIndex === index) handleCancelEditStore();
 	};
 
 	const handleAddIngredient = () => {
 		if (!newIngredient.trim()) return;
-
 		setFormData((prev) => ({
 			...prev,
 			ingredients: [...(prev.ingredients || []), newIngredient.trim()],
 		}));
-
 		setNewIngredient("");
 	};
 
@@ -250,7 +254,6 @@ export function ProductForm({
 
 	const handleAddDietaryPreference = () => {
 		if (!newDietaryPreference.trim()) return;
-
 		setFormData((prev) => ({
 			...prev,
 			dietaryPreferences: [
@@ -258,7 +261,6 @@ export function ProductForm({
 				newDietaryPreference.trim(),
 			],
 		}));
-
 		setNewDietaryPreference("");
 	};
 
@@ -271,134 +273,139 @@ export function ProductForm({
 		}));
 	};
 
-	const handleImagesChange = (selectedIds: string[]) => {
-		setSelectedImageIds(selectedIds);
+	const handleAddImage = (mediaId: string) => {
+		const allImages = [formData.coverImage, ...(formData.images || [])].filter(
+			Boolean
+		);
+		const imageExists = allImages.some((img) => img?.id === mediaId);
+		if (imageExists) return;
 
-		const selectedImages = media
-			.filter((item) => selectedIds.includes(item.id))
-			.map((item) => ({
-				id: item.id,
-				name: item.name,
-				url: item.url,
-			}));
+		const imageToAdd = media.find((item) => item.id === mediaId);
+		if (imageToAdd) {
+			const newImage: ProductImage = {
+				id: imageToAdd.id,
+				name: imageToAdd.name,
+				url: imageToAdd.url,
+			};
 
-		setFormData((prev) => ({
-			...prev,
-			images: selectedImages,
-		}));
-	};
-
-	const handleCoverImageChange = (selectedId: string) => {
-		const selectedImage = media.find((item) => item.id === selectedId);
-
-		if (selectedImage) {
-			setFormData((prev) => ({
-				...prev,
-				coverImage: {
-					id: selectedImage.id,
-					name: selectedImage.name,
-					url: selectedImage.url,
-				},
-			}));
-		}
-	};
-
-	const handleCategoryChange = (categoryId: string) => {
-		const selectedCategory = categories.find((cat) => cat.id === categoryId);
-
-		if (selectedCategory) {
-			setFormData((prev) => ({
-				...prev,
-				category: {
-					id: selectedCategory.id,
-					name: selectedCategory.name,
-				},
-			}));
-
-			// Clear category validation error
-			if (validationErrors.category) {
-				setValidationErrors((prev) => ({ ...prev, category: undefined }));
+			// If this is the first image, make it the cover automatically
+			if (
+				!formData.coverImage &&
+				(!formData.images || formData.images.length === 0)
+			) {
+				setFormData((prev) => ({
+					...prev,
+					coverImage: newImage,
+				}));
+			} else {
+				// Otherwise add to images array
+				setFormData((prev) => ({
+					...prev,
+					images: [...(prev.images || []), newImage],
+				}));
 			}
 		}
 	};
 
-	const validateForm = () => {
-		const errors: {
-			name?: string;
-			category?: string;
-			shortDescription?: string;
-		} = {};
+	const handleRemoveImage = (index: number) => {
+		// Get combined array for display
+		const allImages = [formData.coverImage, ...(formData.images || [])].filter(
+			Boolean
+		) as ProductImage[];
+		const imageToRemove = allImages[index];
 
-		if (!formData.name?.trim()) {
-			errors.name = "Product name is required";
+		if (imageToRemove.id === formData.coverImage?.id) {
+			// Removing the cover image - promote the first image from images array to cover
+			const remainingImages = formData.images || [];
+			if (remainingImages.length > 0) {
+				const newCover = remainingImages[0];
+				const newImages = remainingImages.slice(1);
+				setFormData((prev) => ({
+					...prev,
+					coverImage: newCover,
+					images: newImages,
+				}));
+			} else {
+				// No more images, just remove the cover
+				setFormData((prev) => ({ ...prev, coverImage: null }));
+			}
+		} else {
+			// Removing from images array
+			setFormData((prev) => ({
+				...prev,
+				images: prev.images?.filter((img) => img.id !== imageToRemove.id),
+			}));
+		}
+	};
+
+	const handleSetCoverImage = (index: number) => {
+		// Get combined array for display
+		const allImages = [formData.coverImage, ...(formData.images || [])].filter(
+			Boolean
+		) as ProductImage[];
+		const newCoverImage = allImages[index];
+
+		if (!newCoverImage || newCoverImage.id === formData.coverImage?.id) {
+			return; // Already the cover or invalid
 		}
 
-		if (!formData.category?.id) {
-			errors.category = "Category is required";
+		// Swap: old cover goes to images array, new cover comes out of images array
+		const updatedImages = [...(formData.images || [])];
+
+		// If there was an old cover image, add it to the images array
+		if (formData.coverImage) {
+			updatedImages.push(formData.coverImage);
 		}
 
-		if (!formData.shortDescription?.trim()) {
-			errors.shortDescription = "Short description is required";
-		}
+		// Remove the new cover image from the images array
+		const finalImages = updatedImages.filter(
+			(img) => img.id !== newCoverImage.id
+		);
 
-		setValidationErrors(errors);
-		return Object.keys(errors).length === 0;
+		setFormData((prev) => ({
+			...prev,
+			coverImage: newCoverImage,
+			images: finalImages,
+		}));
+	};
+
+	const handleCategoryChange = (categoryId: string) => {
+		const selectedCategory = categories.find((cat) => cat.id === categoryId);
+		if (selectedCategory) {
+			setFormData((prev) => ({
+				...prev,
+				category: { id: selectedCategory.id, name: selectedCategory.name },
+			}));
+		}
 	};
 
 	const handleSubmit = async () => {
-		// Validate required fields
-		if (!validateForm()) {
+		if (!formData.name || !formData.category?.id) {
 			toast({
 				title: "Validation Error",
-				description: "Please fill in all required fields",
+				description: "Please fill in all required fields.",
 				variant: "destructive",
 			});
 			return;
 		}
 
 		setLoading(true);
-
 		try {
-			if (product) {
-				// Update existing product
-				const productRef = doc(db, "products", product.id);
-				await updateDoc(productRef, {
-					...formData,
-					updatedAt: serverTimestamp(),
-				});
-
+			const dataToSave = { ...formData, updatedAt: serverTimestamp() };
+			if (productId) {
+				await updateDoc(doc(db, "products", productId), dataToSave);
 				toast({
 					title: "Success",
 					description: "Product updated successfully",
 				});
 			} else {
-				// Add new product
 				await addDoc(collection(db, "products"), {
-					...formData,
+					...dataToSave,
 					createdAt: serverTimestamp(),
-					updatedAt: serverTimestamp(),
 				});
-
-				toast({
-					title: "Success",
-					description: "Product added successfully",
-				});
+				toast({ title: "Success", description: "Product added successfully" });
 			}
-
-			// Fetch updated products
-			const productsQuery = query(
-				collection(db, "products"),
-				orderBy("createdAt", "desc")
-			);
-			const snapshot = await getDocs(productsQuery);
-
-			const productItems = snapshot.docs.map((doc) => ({
-				id: doc.id,
-				...doc.data(),
-			})) as Product[];
-
-			onProductUpdate(productItems);
-			onClose();
+			router.push("/dashboard/products");
 		} catch (error) {
 			console.error("Error saving product:", error);
 			toast({
@@ -411,44 +418,92 @@ export function ProductForm({
 		}
 	};
 
-	const handleAddImage = (imageId: string) => {
-		if (imageId === "image-selector" || selectedImageIds.includes(imageId))
-			return;
+	const filteredMedia = media.filter((item) =>
+		item.name.toLowerCase().includes(imageSearchTerm.toLowerCase())
+	);
 
-		const newSelectedIds = [...selectedImageIds, imageId];
-		handleImagesChange(newSelectedIds);
-	};
-
-	const handleRemoveImage = (index: number) => {
-		const updatedImages = formData.images?.filter((_, i) => i !== index) || [];
-		const updatedImageIds = updatedImages.map((img) => img.id);
-
-		setSelectedImageIds(updatedImageIds);
-		setFormData((prev) => ({
-			...prev,
-			images: updatedImages,
-		}));
-	};
+	if (isFetching) {
+		return (
+			<div className='flex items-center justify-center h-screen'>
+				Loading...
+			</div>
+		);
+	}
 
 	return (
-		<Dialog open onOpenChange={onClose}>
-			<DialogContent className='max-w-4xl max-h-[90vh] overflow-y-auto'>
-				<DialogHeader>
-					<DialogTitle>
-						{product ? "Edit Product" : "Add New Product"}
-					</DialogTitle>
-				</DialogHeader>
+		<div className='container mx-auto p-4'>
+			<div className='flex items-center justify-between mb-6'>
+				<div className='flex items-center gap-4'>
+					<Button variant='outline' size='icon' onClick={() => router.back()}>
+						<ArrowLeft className='h-4 w-4' />
+					</Button>
+					<h1 className='text-2xl font-bold'>
+						{productId ? "Edit Product" : "Create New Product"}
+					</h1>
+				</div>
+				<Button onClick={handleSubmit} disabled={loading}>
+					{loading
+						? "Saving..."
+						: productId
+						? "Update Product"
+						: "Save Product"}
+				</Button>
+			</div>
 
-				<Tabs value={activeTab} onValueChange={setActiveTab}>
-					<TabsList className='grid grid-cols-4 mb-4'>
-						<TabsTrigger value='basic'>Basic Info</TabsTrigger>
-						<TabsTrigger value='details'>Details</TabsTrigger>
-						<TabsTrigger value='nutrition'>Nutrition & Diet</TabsTrigger>
-						<TabsTrigger value='images'>Images</TabsTrigger>
-					</TabsList>
+			<Card className='mb-8'>
+				<CardHeader className='flex flex-row items-center justify-between space-y-0'>
+					<CardTitle>Images</CardTitle>
+					<div className='flex gap-2'>
+						<MediaSearch onSearch={setImageSearchTerm} />
+						<Select onValueChange={handleAddImage} value=''>
+							<SelectTrigger className='w-[250px]'>
+								<SelectValue placeholder='Select an image to add' />
+							</SelectTrigger>
+							<SelectContent>
+								{filteredMedia.map((item) => (
+									<SelectItem key={item.id} value={item.id}>
+										{item.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+				</CardHeader>
+				<CardContent>
+					<SortableImageGallery
+						images={
+							[formData.coverImage, ...(formData.images || [])].filter(
+								Boolean
+							) as ProductImage[]
+						}
+						coverImageId={formData.coverImage?.id}
+						onImagesReorder={(reorderedImages) => {
+							// After reordering, separate cover from other images
+							const newCover = reorderedImages.find(
+								(img) => img.id === formData.coverImage?.id
+							);
+							const newImages = reorderedImages.filter(
+								(img) => img.id !== formData.coverImage?.id
+							);
+							setFormData((prev) => ({
+								...prev,
+								coverImage: newCover || prev.coverImage,
+								images: newImages,
+							}));
+						}}
+						onImageRemove={handleRemoveImage}
+						onSetCoverImage={handleSetCoverImage}
+					/>
+				</CardContent>
+			</Card>
 
-					<TabsContent value='basic' className='space-y-6'>
-						<div className='grid gap-4'>
+			<div className='grid grid-cols-1 lg:grid-cols-3 gap-8'>
+				<div className='lg:col-span-2 space-y-6'>
+					<Card>
+						<CardHeader>
+							<CardTitle>Basic Information</CardTitle>
+						</CardHeader>
+						<CardContent className='space-y-4'>
 							<div className='grid gap-2'>
 								<Label htmlFor='name'>Name</Label>
 								<Input
@@ -458,13 +513,7 @@ export function ProductForm({
 									onChange={handleInputChange}
 									placeholder='Enter product name'
 								/>
-								{validationErrors.name && (
-									<p className='text-sm text-destructive'>
-										{validationErrors.name}
-									</p>
-								)}
 							</div>
-
 							<div className='grid gap-2'>
 								<Label htmlFor='category'>Category</Label>
 								<Select
@@ -475,20 +524,14 @@ export function ProductForm({
 										<SelectValue placeholder='Select category' />
 									</SelectTrigger>
 									<SelectContent>
-										{categories.map((category) => (
-											<SelectItem key={category.id} value={category.id}>
-												{category.name}
+										{categories.map((c) => (
+											<SelectItem key={c.id} value={c.id}>
+												{c.name}
 											</SelectItem>
 										))}
 									</SelectContent>
 								</Select>
-								{validationErrors.category && (
-									<p className='text-sm text-destructive'>
-										{validationErrors.category}
-									</p>
-								)}
 							</div>
-
 							<div className='grid gap-2'>
 								<Label htmlFor='shortDescription'>Short Description</Label>
 								<Textarea
@@ -498,111 +541,293 @@ export function ProductForm({
 									onChange={handleInputChange}
 									placeholder='Enter short description'
 								/>
-								{validationErrors.shortDescription && (
-									<p className='text-sm text-destructive'>
-										{validationErrors.shortDescription}
-									</p>
-								)}
 							</div>
-
 							<div className='grid gap-2'>
 								<Label htmlFor='longDescription'>Long Description</Label>
-								<Textarea
-									id='longDescription'
-									name='longDescription'
-									value={formData.longDescription}
-									onChange={handleInputChange}
-									placeholder='Enter detailed description'
-								/>
-							</div>
-
-							{/* Remove the featured checkbox from here */}
-						</div>
-					</TabsContent>
-
-					<TabsContent value='details' className='space-y-6'>
-						<div className='space-y-4'>
-							<div className='flex items-center justify-between'>
-								<Label>Available Sizes & Prices</Label>
-								<div className='flex gap-2'>
-									<Input
-										placeholder='Size (e.g., 250g)'
-										value={newSize.size}
-										onChange={(e) =>
-											setNewSize((prev) => ({ ...prev, size: e.target.value }))
+								<div data-color-mode='light'>
+									<MDEditor
+										value={formData.longDescription}
+										onChange={(value) =>
+											setFormData((prev) => ({
+												...prev,
+												longDescription: value || "",
+											}))
 										}
-										className='w-[150px]'
+										preview='edit'
+										height={300}
 									/>
-									<Input
-										placeholder='MRP'
-										value={newSize.mrp}
-										onChange={(e) =>
-											setNewSize((prev) => ({ ...prev, mrp: e.target.value }))
-										}
-										className='w-[150px]'
-									/>
-									<Button type='button' onClick={handleAddSize} size='sm'>
-										<PlusCircle className='h-4 w-4 mr-2' />
-										Add
-									</Button>
 								</div>
 							</div>
+						</CardContent>
+					</Card>
 
-							{formData.sizes && formData.sizes.length > 0 ? (
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Size</TableHead>
-											<TableHead>MRP</TableHead>
-											<TableHead className='w-[100px]'>Actions</TableHead>
+					<Card>
+						<CardHeader>
+							<CardTitle>Pricing & Sizes</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<div className='flex gap-2 mb-4 items-center'>
+								<Input
+									placeholder='Size'
+									value={newSize.size}
+									onChange={(e) =>
+										setNewSize({ ...newSize, size: e.target.value })
+									}
+									className='flex-1'
+								/>
+								<Select
+									value={newSize.unit}
+									onValueChange={(value) =>
+										setNewSize({ ...newSize, unit: value })
+									}
+								>
+									<SelectTrigger className='flex-1'>
+										<SelectValue placeholder='Unit' />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value='gm'>gram</SelectItem>
+										<SelectItem value='Kg'>Kilogram</SelectItem>
+									</SelectContent>
+								</Select>
+								<Input
+									placeholder='MRP'
+									value={newSize.mrp}
+									onChange={(e) =>
+										setNewSize({ ...newSize, mrp: e.target.value })
+									}
+									className='flex-1'
+								/>
+								<Button
+									type='button'
+									onClick={handleAddOrUpdateSize}
+									size='icon'
+									className='flex-shrink-0'
+								>
+									{editingSizeIndex !== null ? (
+										<Check className='h-4 w-4' />
+									) : (
+										<PlusCircle className='h-4 w-4' />
+									)}
+								</Button>
+								{editingSizeIndex !== null && (
+									<Button
+										type='button'
+										onClick={handleCancelEditSize}
+										size='icon'
+										variant='outline'
+										className='flex-shrink-0'
+									>
+										X
+									</Button>
+								)}
+							</div>
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead className='h-10'>Size</TableHead>
+										<TableHead className='h-10'>Unit</TableHead>
+										<TableHead className='h-10'>MRP</TableHead>
+										<TableHead className='h-10 text-right'>Actions</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{formData.sizes?.map((size, index) => (
+										<TableRow key={index}>
+											<TableCell className='py-2'>{size.size}</TableCell>
+											<TableCell className='py-2'>{size.unit}</TableCell>
+											<TableCell className='py-2'>{size.mrp}</TableCell>
+											<TableCell className='py-2 text-right'>
+												<Button
+													variant='ghost'
+													size='icon'
+													onClick={() => handleEditSize(index)}
+												>
+													<Edit className='h-4 w-4' />
+												</Button>
+												<Button
+													variant='ghost'
+													size='icon'
+													onClick={() => handleRemoveSize(index)}
+												>
+													<Trash2 className='h-4 w-4' />
+												</Button>
+											</TableCell>
 										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{formData.sizes.map((size, index) => (
-											<TableRow key={index}>
-												<TableCell>{size.size}</TableCell>
-												<TableCell>{size.mrp}</TableCell>
-												<TableCell>
-													<Button
-														variant='ghost'
-														size='icon'
-														onClick={() => handleRemoveSize(index)}
-													>
-														<Trash2 className='h-4 w-4' />
-														<span className='sr-only'>Remove</span>
-													</Button>
-												</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-							) : (
-								<p className='text-sm text-muted-foreground'>
-									No sizes added yet
-								</p>
-							)}
-						</div>
+									))}
+								</TableBody>
+							</Table>
+						</CardContent>
+					</Card>
 
-						<div className='space-y-4'>
+					<Card>
+						<CardHeader>
+							<CardTitle>Online Stores</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<div className='flex gap-2 mb-4 items-center'>
+								<Select
+									value={newStoreLink.storeId}
+									onValueChange={(value) =>
+										setNewStoreLink((prev) => ({ ...prev, storeId: value }))
+									}
+								>
+									<SelectTrigger>
+										<SelectValue placeholder='Select a store' />
+									</SelectTrigger>
+									<SelectContent>
+										{stores.map((store) => (
+											<SelectItem key={store.id} value={store.id}>
+												{store.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+								<Input
+									placeholder='Product link'
+									value={newStoreLink.link}
+									onChange={(e) =>
+										setNewStoreLink((prev) => ({
+											...prev,
+											link: e.target.value,
+										}))
+									}
+								/>
+								<Button
+									type='button'
+									onClick={handleAddOrUpdateStore}
+									size='icon'
+									className='flex-shrink-0'
+								>
+									{editingStoreIndex !== null ? (
+										<Check className='h-4 w-4' />
+									) : (
+										<PlusCircle className='h-4 w-4' />
+									)}
+								</Button>
+								{editingStoreIndex !== null && (
+									<Button
+										type='button'
+										onClick={handleCancelEditStore}
+										size='icon'
+										variant='outline'
+										className='flex-shrink-0'
+									>
+										X
+									</Button>
+								)}
+							</div>
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead className='h-10'>Store</TableHead>
+										<TableHead className='h-10'>Link</TableHead>
+										<TableHead className='h-10 text-right'>Actions</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{formData.onlineStores?.map((storeLink, index) => (
+										<TableRow key={index}>
+											<TableCell className='py-2'>
+												{storeLink.storeName}
+											</TableCell>
+											<TableCell className='py-2'>
+												<a
+													href={storeLink.link}
+													target='_blank'
+													rel='noopener noreferrer'
+													className='text-primary hover:underline'
+												>
+													{storeLink.link}
+												</a>
+											</TableCell>
+											<TableCell className='py-2 text-right'>
+												<Button
+													variant='ghost'
+													size='icon'
+													onClick={() => handleEditStore(index)}
+												>
+													<Edit className='h-4 w-4' />
+												</Button>
+												<Button
+													variant='ghost'
+													size='icon'
+													onClick={() => handleRemoveStore(index)}
+												>
+													<Trash2 className='h-4 w-4' />
+												</Button>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</CardContent>
+					</Card>
+				</div>
+
+				{/* Sidebar */}
+				<div className='space-y-6'>
+					<Card>
+						<CardHeader>
+							<CardTitle>Status & Visibility</CardTitle>
+						</CardHeader>
+						<CardContent className='space-y-4'>
 							<div className='flex items-center justify-between'>
-								<Label>Ingredients</Label>
-								<div className='flex gap-2'>
+								<Label htmlFor='published'>Published</Label>
+								<Checkbox
+									id='published'
+									checked={formData.published}
+									onCheckedChange={(checked) =>
+										setFormData((prev) => ({ ...prev, published: !!checked }))
+									}
+								/>
+							</div>
+							<div className='flex items-center justify-between'>
+								<Label htmlFor='featured'>Featured</Label>
+								<Checkbox
+									id='featured'
+									checked={formData.featured}
+									onCheckedChange={(checked) =>
+										setFormData((prev) => ({ ...prev, featured: !!checked }))
+									}
+								/>
+							</div>
+							<div className='flex items-center justify-between'>
+								<Label htmlFor='isNew'>Mark as New</Label>
+								<Checkbox
+									id='isNew'
+									checked={formData.isNew}
+									onCheckedChange={(checked) =>
+										setFormData((prev) => ({ ...prev, isNew: !!checked }))
+									}
+								/>
+							</div>
+						</CardContent>
+					</Card>
+
+					<Card>
+						<CardHeader>
+							<CardTitle>Details</CardTitle>
+						</CardHeader>
+						<CardContent className='space-y-6'>
+							<div>
+								<Label className='mb-2 block'>Ingredients</Label>
+								<div className='flex gap-2 items-center'>
 									<Input
 										placeholder='Enter ingredient'
 										value={newIngredient}
 										onChange={(e) => setNewIngredient(e.target.value)}
-										className='w-[300px]'
 									/>
-									<Button type='button' onClick={handleAddIngredient} size='sm'>
-										<PlusCircle className='h-4 w-4 mr-2' />
-										Add
+									<Button
+										type='button'
+										onClick={handleAddIngredient}
+										size='icon'
+										className='flex-shrink-0'
+									>
+										<PlusCircle className='h-4 w-4' />
 									</Button>
 								</div>
-							</div>
-
-							{formData.ingredients && formData.ingredients.length > 0 ? (
-								<div className='flex flex-wrap gap-2'>
-									{formData.ingredients.map((ingredient, index) => (
+								<div className='flex flex-wrap gap-2 mt-2'>
+									{formData.ingredients?.map((ingredient, index) => (
 										<div
 											key={index}
 											className='flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-sm'
@@ -615,113 +840,42 @@ export function ProductForm({
 												onClick={() => handleRemoveIngredient(index)}
 											>
 												<Trash2 className='h-3 w-3' />
-												<span className='sr-only'>Remove</span>
 											</Button>
 										</div>
 									))}
 								</div>
-							) : (
-								<p className='text-sm text-muted-foreground'>
-									No ingredients added yet
-								</p>
-							)}
-						</div>
-
-						<div className='space-y-2'>
-							<Label htmlFor='storageInstructions'>Storage Instructions</Label>
-							<Textarea
-								id='storageInstructions'
-								name='storageInstructions'
-								value={formData.storageInstructions}
-								onChange={handleInputChange}
-								placeholder='Enter storage instructions'
-								rows={2}
-							/>
-						</div>
-					</TabsContent>
-
-					<TabsContent value='nutrition' className='space-y-6'>
-						<div className='space-y-4'>
-							<h3 className='text-lg font-medium'>Nutrition Information</h3>
-							<div className='grid grid-cols-2 gap-4'>
-								<div className='space-y-2'>
-									<Label htmlFor='servingSize'>Serving Size</Label>
-									<Input
-										id='servingSize'
-										name='servingSize'
-										value={formData.nutritionInfo?.servingSize || ""}
-										onChange={handleNutritionChange}
-										placeholder='e.g., 100g'
-									/>
-								</div>
-								<div className='space-y-2'>
-									<Label htmlFor='calories'>Calories</Label>
-									<Input
-										id='calories'
-										name='calories'
-										value={formData.nutritionInfo?.calories || ""}
-										onChange={handleNutritionChange}
-										placeholder='e.g., 200 kcal'
-									/>
-								</div>
-								<div className='space-y-2'>
-									<Label htmlFor='protein'>Protein</Label>
-									<Input
-										id='protein'
-										name='protein'
-										value={formData.nutritionInfo?.protein || ""}
-										onChange={handleNutritionChange}
-										placeholder='e.g., 5g'
-									/>
-								</div>
-								<div className='space-y-2'>
-									<Label htmlFor='carbs'>Carbohydrates</Label>
-									<Input
-										id='carbs'
-										name='carbs'
-										value={formData.nutritionInfo?.carbs || ""}
-										onChange={handleNutritionChange}
-										placeholder='e.g., 30g'
-									/>
-								</div>
-								<div className='space-y-2'>
-									<Label htmlFor='fat'>Fat</Label>
-									<Input
-										id='fat'
-										name='fat'
-										value={formData.nutritionInfo?.fat || ""}
-										onChange={handleNutritionChange}
-										placeholder='e.g., 10g'
-									/>
-								</div>
 							</div>
-						</div>
-
-						<div className='space-y-4'>
-							<div className='flex items-center justify-between'>
-								<Label>Dietary Preferences</Label>
-								<div className='flex gap-2'>
+							<div>
+								<Label htmlFor='storageInstructions'>
+									Storage Instructions
+								</Label>
+								<Input
+									id='storageInstructions'
+									name='storageInstructions'
+									value={formData.storageInstructions}
+									onChange={handleInputChange}
+									placeholder='Enter storage instructions'
+								/>
+							</div>
+							<div>
+								<Label className='mb-2 block'>Dietary Preferences</Label>
+								<div className='flex gap-2 items-center'>
 									<Input
 										placeholder='e.g., Vegan, Gluten-Free'
 										value={newDietaryPreference}
 										onChange={(e) => setNewDietaryPreference(e.target.value)}
-										className='w-[300px]'
 									/>
 									<Button
 										type='button'
 										onClick={handleAddDietaryPreference}
-										size='sm'
+										size='icon'
+										className='flex-shrink-0'
 									>
-										<PlusCircle className='h-4 w-4 mr-2' />
-										Add
+										<PlusCircle className='h-4 w-4' />
 									</Button>
 								</div>
-							</div>
-
-							{formData.dietaryPreferences &&
-							formData.dietaryPreferences.length > 0 ? (
-								<div className='flex flex-wrap gap-2'>
-									{formData.dietaryPreferences.map((preference, index) => (
+								<div className='flex flex-wrap gap-2 mt-2'>
+									{formData.dietaryPreferences?.map((preference, index) => (
 										<div
 											key={index}
 											className='flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-sm'
@@ -734,134 +888,15 @@ export function ProductForm({
 												onClick={() => handleRemoveDietaryPreference(index)}
 											>
 												<Trash2 className='h-3 w-3' />
-												<span className='sr-only'>Remove</span>
 											</Button>
 										</div>
 									))}
 								</div>
-							) : (
-								<p className='text-sm text-muted-foreground'>
-									No dietary preferences added yet
-								</p>
-							)}
-						</div>
-					</TabsContent>
-
-					<TabsContent value='images' className='space-y-6'>
-						<div className='space-y-4'>
-							<div className='flex items-center justify-between'>
-								<Label>Cover Image</Label>
-								<div className='flex gap-2'>
-									<MediaSearch onSearch={setCoverImageSearchTerm} />
-									<Select
-										value={formData.coverImage?.id || ""}
-										onValueChange={handleCoverImageChange}
-									>
-										<SelectTrigger className='w-[300px]'>
-											<SelectValue placeholder='Select cover image' />
-										</SelectTrigger>
-										<SelectContent>
-											{filteredCoverImages.length === 0 ? (
-												<SelectItem value='no-images'>
-													No 3:4 ratio images available
-												</SelectItem>
-											) : (
-												filteredCoverImages.map((item) => (
-													<SelectItem key={item.id} value={item.id}>
-														{item.name} ({item.width}x{item.height})
-													</SelectItem>
-												))
-											)}
-										</SelectContent>
-									</Select>
-								</div>
 							</div>
-
-							{formData.coverImage ? (
-								<div className='relative aspect-[3/4] w-full max-w-sm overflow-hidden rounded-md border'>
-									<Image
-										src={formData.coverImage.url || "/placeholder.svg"}
-										alt={formData.coverImage.name}
-										fill
-										className='object-cover'
-									/>
-								</div>
-							) : (
-								<div className='flex aspect-[3/4] w-full max-w-sm flex-col items-center justify-center rounded-md border border-dashed p-4'>
-									<p className='text-sm text-muted-foreground'>
-										No cover image selected
-									</p>
-									<p className='text-xs text-muted-foreground mt-2'>
-										Please select a 3:4 ratio image
-									</p>
-								</div>
-							)}
-						</div>
-
-						<div className='space-y-4'>
-							<div className='flex items-center justify-between'>
-								<Label>Product Images</Label>
-								<div className='flex gap-2'>
-									<MediaSearch onSearch={setProductImageSearchTerm} />
-									<Select value='image-selector' onValueChange={handleAddImage}>
-										<SelectTrigger className='w-[300px]'>
-											<SelectValue placeholder='Add product images' />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value='image-selector'>
-												Select an image
-											</SelectItem>
-											{filteredProductImages.length === 0 ? (
-												<SelectItem value='no-images' disabled>
-													No 3:4 ratio images available
-												</SelectItem>
-											) : (
-												filteredProductImages.map((item) => (
-													<SelectItem key={item.id} value={item.id}>
-														{item.name} ({item.width}x{item.height})
-													</SelectItem>
-												))
-											)}
-										</SelectContent>
-									</Select>
-								</div>
-							</div>
-
-							{formData.images && formData.images.length > 0 ? (
-								<SortableImageGallery
-									images={formData.images}
-									onImagesReorder={(newImages) =>
-										setFormData((prev) => ({ ...prev, images: newImages }))
-									}
-									onImageRemove={handleRemoveImage}
-								/>
-							) : (
-								<p className='text-sm text-muted-foreground'>
-									No product images added yet
-								</p>
-							)}
-						</div>
-					</TabsContent>
-				</Tabs>
-
-				<DialogFooter>
-					<Button variant='outline' onClick={onClose}>
-						Cancel
-					</Button>
-					<Button onClick={handleSubmit} disabled={loading}>
-						{loading ? (
-							<>
-								<span className='mr-2 h-4 w-4 animate-spin rounded-full border-2 border-background border-t-transparent'></span>
-								Saving...
-							</>
-						) : product ? (
-							"Update Product"
-						) : (
-							"Add Product"
-						)}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						</CardContent>
+					</Card>
+				</div>
+			</div>
+		</div>
 	);
 }

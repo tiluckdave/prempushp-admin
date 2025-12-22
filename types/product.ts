@@ -1,14 +1,7 @@
 export interface ProductSize {
 	size: string;
+	unit: string;
 	mrp: string;
-}
-
-export interface ProductNutritionInfo {
-	servingSize: string;
-	calories: string;
-	protein: string;
-	carbs: string;
-	fat: string;
 }
 
 export interface ProductImage {
@@ -24,6 +17,12 @@ export interface Category {
 	updatedAt?: any;
 }
 
+export interface OnlineStoreLink {
+	storeId: string;
+	storeName: string;
+	link: string;
+}
+
 export interface Product {
 	id: string;
 	name: string;
@@ -32,7 +31,6 @@ export interface Product {
 	longDescription: string;
 	sizes: ProductSize[];
 	ingredients: string[];
-	nutritionInfo: ProductNutritionInfo;
 	storageInstructions: string;
 	dietaryPreferences: string[];
 	featured: boolean;
@@ -40,6 +38,7 @@ export interface Product {
 	isNew: boolean;
 	images: ProductImage[];
 	coverImage: ProductImage | null;
+	onlineStores?: OnlineStoreLink[];
 	createdAt: any;
 	updatedAt: any;
 }

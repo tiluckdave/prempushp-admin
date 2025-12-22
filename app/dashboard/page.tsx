@@ -7,6 +7,7 @@ import { DashboardHeader } from "@/components/dashboard/header";
 import { StatsCards } from "@/components/dashboard/stats-cards";
 import { CategoryTable } from "@/components/dashboard/category-table";
 import { HeroImageSection } from "@/components/dashboard/hero-image-section";
+import { OnlinePortals } from "@/components/dashboard/online-portals";
 
 export default function DashboardPage() {
 	const [stats, setStats] = useState({
@@ -48,6 +49,7 @@ export default function DashboardPage() {
 					<CategoryTable />
 					<HeroImageSection />
 				</div>
+				<OnlinePortals />
 			</main>
 		</div>
 	);
